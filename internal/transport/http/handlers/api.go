@@ -18,6 +18,7 @@ import (
 	"github.com/koraai/koraai/internal/auth"
 	"github.com/koraai/koraai/internal/config"
 	"github.com/koraai/koraai/internal/conversation"
+	"github.com/koraai/koraai/internal/explore"
 	"github.com/koraai/koraai/internal/packages"
 	"github.com/koraai/koraai/internal/reminder"
 	"github.com/koraai/koraai/internal/store/postgres"
@@ -34,6 +35,7 @@ type API struct {
 	Packages  *packages.Service
 	Reminders *reminder.Service
 	Account   *account.Service
+	Explore   *explore.Service // nil outside the Saudi market
 	Limiter   *usage.Limiter
 	Redis     *redis.Client // SSE fan-out; nil → polling
 	Ready     func(r *http.Request) error

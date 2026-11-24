@@ -17,6 +17,7 @@ import (
 // Config is the complete runtime configuration.
 type Config struct {
 	App        App
+	Market     Market
 	DB         DB
 	Redis      Redis
 	OpenAI     OpenAI
@@ -46,6 +47,20 @@ type App struct {
 	Build        string
 	Destinations []string // supported destination codes
 	Origins      []string // supported origin codes
+}
+
+// Market selects the product line: "saudi" (Umrah and Saudi travel from
+// any airport, English, USD display) or "japan" (Indonesia → Japan,
+// Indonesian, rupiah). Reference data, persona, defaults and display follow.
+type Market struct {
+	ID                 string
+	Language           string // default reply language: en | id
+	DisplayCurrency    string // USD | IDR
+	DisplayIDRPerUnit  int64  // fixed rate for the display currency
+	DefaultOrigin      string // assumed when the traveller never names one
+	DefaultDestination string // assumed on the second turn without destination or budget
+	DefaultNights      int
+	AskOrigin          bool // ask for the departure airport once before assuming
 }
 
 // DB is the Postgres connection.
@@ -85,6 +100,10 @@ type Models struct {
 	NarratorFallback  string
 	Researcher        string
 	Summarizer        string
+	// Companion drives the 3D explorer's map (Saudi market).
+	Companion         string
+	CompanionFallback string
+	CompanionEffort   string
 	PlannerEffort     string // auto | minimal | low | medium | high
 	ExtractorEffort   string
 	NarratorEffort    string
@@ -214,6 +233,31 @@ func Load() (*Config, error) {
 	}
 
 	c := &Config{}
+	market := strings.ToLower(str("MARKET", "saudi"))
+	saudi := market == "saudi"
+	pick := func(sa, jp string) string {
+		if saudi {
+			return sa
+		}
+		return jp
+	}
+	if market != "saudi" && market != "japan" {
+		errs = append(errs, "MARKET must be saudi or japan")
+	}
+	rate, nights := 1, 5
+	if saudi {
+		rate, nights = 16400, 9
+	}
+	c.Market = Market{
+		ID:                 market,
+		Language:           str("MARKET_LANGUAGE", pick("en", "id")),
+		DisplayCurrency:    strings.ToUpper(str("DISPLAY_CURRENCY", pick("USD", "IDR"))),
+		DisplayIDRPerUnit:  int64(num("DISPLAY_IDR_PER_UNIT", rate)),
+		DefaultOrigin:      str("MARKET_DEFAULT_ORIGIN", pick("CGK", "JKT")),
+		DefaultDestination: str("MARKET_DEFAULT_DESTINATION", pick("UMR", "OSA")),
+		DefaultNights:      num("MARKET_DEFAULT_NIGHTS", nights),
+		AskOrigin:          boolean("MARKET_ASK_ORIGIN", saudi),
+	}
 	c.App = App{
 		Env:          str("APP_ENV", "local"),
 		Port:         num("APP_PORT", 8080),
@@ -223,8 +267,9 @@ func Load() (*Config, error) {
 		SessionKey:   str("APP_SESSION_KEY", ""),
 		ServiceToken: str("APP_SERVICE_TOKEN", ""),
 		Build:        str("APP_BUILD", "dev"),
-		Destinations: list("APP_DESTINATIONS", "OSA,UKY,TYO"),
-		Origins:      list("APP_ORIGINS", "JKT,SUB,DPS"),
+		Destinations: list("APP_DESTINATIONS", pick("UMR,MAK,MED,JED", "OSA,UKY,TYO")),
+		// Origins sampled by the Destination Cost Index (budget → destination).
+		Origins: list("APP_ORIGINS", pick("CGK,SUB,KNO,UPG,KUL,SIN,KHI,LHE,ISB,DEL,BOM,HYD,DAC,CAI,IST,DXB,DOH,AMM,LHR,MAN,CDG,FRA,AMS,JFK,IAD,ORD,YYZ,LOS,JNB,CMN,TAS,ALA,SYD,MLE,CMB", "JKT,SUB,DPS")),
 	}
 	c.DB = DB{URL: normalizePGURL(req("DB_URL", "NEON_DB_URL")), MaxConns: int32(num("DB_MAX_CONNS", 10))}
 	c.Redis = Redis{URL: str("REDIS_URL", "redis://localhost:6379/0")}
@@ -249,6 +294,9 @@ func Load() (*Config, error) {
 		NarratorFallback:  str("MODEL_NARRATOR_FALLBACK", "gpt-4.1-mini"),
 		Researcher:        str("MODEL_RESEARCHER", "gpt-5-mini"),
 		Summarizer:        str("MODEL_SUMMARIZER", "gpt-5-nano"),
+		Companion:         str("MODEL_COMPANION", "gpt-5-mini"),
+		CompanionFallback: str("MODEL_COMPANION_FALLBACK", "gpt-4.1-mini"),
+		CompanionEffort:   str("MODEL_COMPANION_EFFORT", "minimal"),
 		PlannerEffort:     str("MODEL_PLANNER_EFFORT", "auto"),
 		ExtractorEffort:   str("MODEL_EXTRACTOR_EFFORT", "auto"),
 		NarratorEffort:    str("MODEL_NARRATOR_EFFORT", "auto"),
@@ -294,7 +342,7 @@ func Load() (*Config, error) {
 	}
 	c.FX = FX{Provider: str("FX_PROVIDER", "frankfurter"), BaseURL: str("FX_BASE_URL", "https://api.frankfurter.app")}
 	c.Persona = Persona{
-		PackPath:      str("PERSONA_PACK", "persona/packs/kora.persona"),
+		PackPath:      str("PERSONA_PACK", pick("persona/rihla@1.0.0.persona", "persona/kora@1.0.0.persona")),
 		UnitsPerQuery: num("PERSONA_UNITS_PER_QUERY", 4),
 		BudgetTokens:  num("PERSONA_BUDGET_TOKENS", 4000),
 	}
@@ -480,7 +528,7 @@ func (c *Config) Snapshot() map[string]any {
 	return map[string]any{
 		"models": map[string]string{
 			"planner": c.Models.Planner, "extractor": c.Models.Extractor,
-			"narrator": c.Models.Narrator, "researcher": c.Models.Researcher,
+			"narrator": c.Models.Narrator, "researcher": c.Models.Researcher, "companion": c.Models.Companion,
 			"router": c.JEV.Model, "verifier": c.JEV.Model,
 		},
 		"limits": map[string]any{

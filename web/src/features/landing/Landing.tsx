@@ -8,7 +8,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/i18n";
 import { Kicker, Reveal } from "@/components/ui";
-import { Scene, type SceneVariant } from "@/components/scene/Scene";
+import { Scene } from "@/components/scene/Scene";
+import { isSaudi, scenes } from "@/lib/market";
+import { UmrahChapter } from "@/features/guide/UmrahChapter";
 import { Orb } from "@/features/orb/Orb";
 import { useOrb } from "@/features/orb/store";
 import { useLaunchKora } from "@/features/orb/useLaunch";
@@ -21,6 +23,8 @@ export function Landing() {
   return (
     <>
       <Hero />
+      {isSaudi && <ExploreChapter />}
+      {isSaudi && <UmrahChapter />}
       <JourneysChapter />
       <HowItWorks />
       <BoardChapter />
@@ -30,12 +34,40 @@ export function Landing() {
   );
 }
 
+// ------------------------------------------------------------ 3D chapter --
+/** Saudi only: the door to the 3D explorer, for travellers still dreaming. */
+function ExploreChapter() {
+  const t = useT();
+  const ref = useRef<HTMLElement>(null);
+  useSectionNudge(ref, { id: "landing:explore", text: t.explore.nudge });
+  return (
+    <section ref={ref} className="relative overflow-hidden bg-night text-white">
+      <div className="absolute inset-0 opacity-70">
+        <Scene variant="madinah" time="night" />
+      </div>
+      <div className="absolute inset-0 bg-gradient-to-r from-night via-night/70 to-transparent" />
+      <div className="relative mx-auto grid max-w-7xl gap-10 px-4 py-24 md:grid-cols-2 md:px-8 md:py-32">
+        <Reveal>
+          <Kicker light>{t.explore.chapter.kicker}</Kicker>
+          <h2 className="font-display text-[clamp(2.4rem,5vw,4.2rem)] font-semibold leading-[1]">{t.explore.chapter.title}</h2>
+          <p className="mt-5 max-w-lg text-base leading-relaxed text-white/80 md:text-lg">{t.explore.chapter.body}</p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link href="/explore" className="group inline-flex items-center gap-3 rounded-full bg-gold py-2 pl-2 pr-6 text-base font-semibold text-night transition hover:bg-gold/90">
+              <Orb size={40} />
+              {t.explore.chapter.cta}
+            </Link>
+            <Link href="/explore?city=MED&tour=madinah" className="rounded-full border border-white/30 px-6 py-3 text-base font-semibold backdrop-blur transition hover:bg-white/10">
+              {t.explore.tourStart}
+            </Link>
+          </div>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
 // ------------------------------------------------------------------- hero --
-const cities: { v: SceneVariant; name: string; jp: string }[] = [
-  { v: "osaka", name: "Osaka", jp: "大阪" },
-  { v: "kyoto", name: "Kyoto", jp: "京都" },
-  { v: "tokyo", name: "Tokyo", jp: "東京" },
-];
+const cities = scenes.hero;
 
 function Hero() {
   const t = useT();
@@ -67,7 +99,7 @@ function Hero() {
     <section ref={ref} className="relative h-[100svh] min-h-[640px] overflow-hidden bg-night text-white">
       <AnimatePresence initial={false}>
         <motion.div key={city.v} className="absolute inset-0" initial={{ opacity: 0, scale: 1.06 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 1.6, ease: "easeInOut" }}>
-          <Scene variant={city.v} time={i === 1 ? "dawn" : i === 2 ? "night" : "dusk"} petals />
+          <Scene variant={city.v} time={city.time} petals />
         </motion.div>
       </AnimatePresence>
       <div className="absolute inset-0 bg-gradient-to-b from-night/50 via-transparent to-night/70" />
@@ -89,7 +121,7 @@ function Hero() {
         <motion.div className="mt-8 flex flex-wrap items-center gap-3" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9, duration: 0.8 }}>
           <button
             onClick={() => useOrb.getState().setOpen(true)}
-            className="group inline-flex items-center gap-3 rounded-full bg-brand py-2 pl-2 pr-6 text-base font-semibold shadow-[0_18px_40px_-12px_rgba(224,67,42,.9)] transition hover:bg-brand-deep"
+            className="group inline-flex items-center gap-3 rounded-full bg-brand py-2 pl-2 pr-6 text-base font-semibold shadow-[0_18px_40px_-12px_var(--color-brand)] transition hover:bg-brand-deep"
           >
             <Orb size={40} />
             {t.landing.start}
@@ -119,7 +151,7 @@ function Hero() {
           <div className="text-right">
             <AnimatePresence mode="wait">
               <motion.div key={city.v} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.6 }}>
-                <p className="font-display text-5xl font-semibold text-white/90 md:text-6xl">{city.jp}</p>
+                <p className="font-display text-5xl font-semibold text-white/90 md:text-6xl" lang={isSaudi ? "ar" : "ja"} dir="auto">{city.native}</p>
                 <p className="text-xs font-bold uppercase tracking-[.3em] text-white/60">{city.name}</p>
               </motion.div>
             </AnimatePresence>
@@ -285,7 +317,7 @@ function MockSearch() {
           <span className="grid h-9 w-10 place-items-center rounded-lg bg-brand font-mono text-xs font-bold">{code}</span>
           <div className="flex-1">
             <p className="text-sm font-semibold">{name}</p>
-            <p className="text-xs text-white/50">CGK → KIX · {info}</p>
+            <p className="text-xs text-white/50">{t.mock.route} · {info}</p>
           </div>
           <span className="rounded-full bg-teal-400/15 px-2 py-0.5 text-[10px] font-bold text-teal-300">LIVE</span>
         </motion.div>
@@ -293,7 +325,7 @@ function MockSearch() {
       <motion.div initial={{ opacity: 0, x: 60 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 1.4, type: "spring", damping: 18 }} className="flex items-center gap-4 rounded-2xl border border-white/10 px-4 py-3">
         <span className="grid h-9 w-10 place-items-center rounded-lg bg-gold/90 text-sm">🏨</span>
         <div className="flex-1">
-          <p className="text-sm font-semibold">Dotonbori Riverside Inn</p>
+          <p className="text-sm font-semibold">{t.mock.hotelName}</p>
           <p className="text-xs text-white/50">{t.mock.hotel}</p>
         </div>
       </motion.div>
@@ -357,7 +389,7 @@ function BoardChapter() {
   return (
     <section ref={ref} className="relative overflow-hidden bg-night pb-28 pt-8 text-white md:pb-36">
       <div className="absolute inset-x-0 bottom-0 h-[60%] opacity-60">
-        <Scene variant="fuji" time="night" parallax={false} />
+        <Scene variant={scenes.board} time="night" parallax={false} />
       </div>
       <div className="relative mx-auto max-w-7xl px-4 md:px-8">
         <Reveal className="mb-10 max-w-2xl">
@@ -433,7 +465,7 @@ function FinalChapter() {
   const launching = useOrb((s) => s.launching);
   return (
     <section className="relative overflow-hidden bg-night py-32 text-white md:py-44">
-      <Scene variant="kyoto" time="night" petals />
+      <Scene variant={scenes.final} time="night" petals />
       <div className="absolute inset-0 bg-night/40" />
       <div className="relative mx-auto flex max-w-3xl flex-col items-center px-4 text-center">
         <Reveal>

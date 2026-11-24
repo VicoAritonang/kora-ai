@@ -395,3 +395,185 @@ body {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* Golden motes rising over the Hijaz scenes (the desert's "petals"). */
+@keyframes ember-rise {
+  0% {
+    transform: translate3d(0, 5vh, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(3vw, -95vh, 0);
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------------- saudi market ---
+   "Dawn over the Haram": sand paper, deep emerald, Hijazi gold, midnight
+   teal. The same token names, so every component follows. */
+:root[data-market="saudi"] {
+  --color-ink: #13201b;
+  --color-ink-soft: #2c3a33;
+  --color-muted: #66706a;
+  --color-line: #e4dccb;
+  --color-paper: #f7f2e8;
+  --color-paper-deep: #efe6d3;
+  --color-card: #fffdf8;
+  --color-brand: #0f6b4f;
+  --color-brand-deep: #0a4f3a;
+  --color-brand-soft: #e2f1ea;
+  --color-gold: #c9a24a;
+  --color-sakura: #e9d3a6;
+  --color-night: #071d1f;
+  --color-night-soft: #0f2d30;
+  --color-indigo: #1d4f57;
+}
+:root[data-market="saudi"] .orb {
+  --o1: #0f6b4f;
+  --o2: #c9a24a;
+  --o3: #e9d3a6;
+  --o4: #1d6f8a;
+}
+:root[data-market="saudi"] .orb[data-mode="thinking"] {
+  --o1: #1d6f8a;
+  --o2: #2bd4a4;
+  --o3: #e9d3a6;
+  --o4: #0f6b4f;
+}
+:root[data-market="saudi"] .orb[data-mode="acting"] {
+  --o1: #c9a24a;
+  --o2: #ffe2a0;
+  --o3: #0f6b4f;
+  --o4: #1d6f8a;
+}
+
+/* Arabic phrases (talbiyah, place names) in a naskh face. */
+.font-arabic {
+  font-family: var(--font-amiri), "Amiri", "Noto Naskh Arabic", serif;
+  letter-spacing: 0;
+}
+
+/* Eight-pointed star lattice (khatam) as a quiet background texture. */
+.pattern-star {
+  position: relative;
+  isolation: isolate;
+}
+.pattern-star::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.09;
+  background-size: 72px 72px;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'><g fill='none' stroke='%23c9a24a' stroke-width='1.2'><rect x='22' y='22' width='28' height='28'/><rect x='22' y='22' width='28' height='28' transform='rotate(45 36 36)'/><circle cx='36' cy='36' r='6'/><path d='M0 36h8M64 36h8M36 0v8M36 64v8'/></g></svg>");
+}
+.pattern-star-light::before {
+  opacity: 0.14;
+}
+
+/* ------------------------------------------------------- 3D explorer ---- */
+/* Labels the WebGL world positions over the canvas (World.updateLabels). */
+.xplore .xl {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  will-change: transform;
+  font-family: var(--font-sans);
+}
+.xplore .xl-name {
+  order: 1;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  background: rgb(7 29 31 / 0.72);
+  backdrop-filter: blur(8px);
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  box-shadow: 0 8px 20px -10px rgb(0 0 0 / 0.7);
+  transition: transform 0.2s, background 0.2s, border-color 0.2s;
+}
+.xplore .xl-sub {
+  order: 0;
+  font-family: var(--font-amiri), "Amiri", serif;
+  font-size: 15px;
+  color: rgb(255 236 190 / 0.9);
+  text-shadow: 0 2px 8px rgb(0 0 0 / 0.8);
+}
+.xplore .xl-dot {
+  order: 2;
+  width: 2px;
+  height: 14px;
+  background: linear-gradient(rgb(255 255 255 / 0.7), transparent);
+}
+.xplore .xl:hover .xl-name {
+  transform: scale(1.06);
+  border-color: var(--color-gold);
+}
+.xplore .xl-mosque .xl-name,
+.xplore .xl-city .xl-name {
+  font-size: 14px;
+  padding: 5px 13px;
+  border-color: rgb(201 162 74 / 0.6);
+}
+.xplore .xl-gate .xl-name {
+  font-size: 11px;
+  opacity: 0.85;
+}
+.xplore .xl-hotel .xl-name {
+  font-size: 11px;
+  padding: 2px 8px;
+  background: rgb(7 29 31 / 0.6);
+}
+.xplore .xl-miqat .xl-name {
+  border-color: rgb(255 210 122 / 0.6);
+  color: #ffe2a0;
+}
+.xplore .xl.is-hot .xl-name {
+  border-color: var(--color-gold);
+  background: rgb(201 162 74 / 0.32);
+}
+.xplore .xl.is-sel .xl-name {
+  background: var(--color-gold);
+  color: #071d1f;
+  border-color: var(--color-gold);
+  transform: scale(1.08);
+}
+.xplore .xl-sub:empty {
+  display: none;
+}
+.xplore .xl-hotel .xl-sub,
+.xplore .xl-food .xl-sub,
+.xplore .xl-park .xl-sub {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 700;
+  color: #ffe2a0;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.9);
+}
+.xplore .xl-food .xl-name {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-color: rgb(255 138 76 / 0.55);
+}
+.xplore .xl-park .xl-name {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-color: rgb(108 207 106 / 0.6);
+}

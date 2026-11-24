@@ -37,6 +37,7 @@ linters:
             - "**/internal/account/**"
             - "**/internal/verifier/**"
             - "**/internal/jobs/**"
+            - "**/internal/explore/**"
           deny:
             - { pkg: "github.com/koraai/koraai/internal/adapters", desc: "D4: use ports, wire adapters in app/" }
             - { pkg: "github.com/koraai/koraai/internal/transport", desc: "application modules do not know HTTP" }

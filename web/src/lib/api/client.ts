@@ -30,6 +30,21 @@ export type StreamLine = Schemas["StreamLine"];
 export type PatchOp = Schemas["PatchOp"];
 export type UIAction = Schemas["UIAction"];
 export type EffortDecision = Schemas["EffortDecision"];
+export type ExploreProfile = Schemas["ExploreProfile"];
+export type ExploreCity = Schemas["ExploreCity"];
+export type ExplorePlace = Schemas["ExplorePlace"];
+export type ExploreHotel = Schemas["ExploreHotel"];
+export type ExplorePoi = Schemas["ExplorePoi"];
+export type ExplorePath = Schemas["ExplorePath"];
+export type ExploreTour = Schemas["ExploreTour"];
+export type ExploreWalk = Schemas["ExploreWalk"];
+export type ExploreHotspot = Schemas["ExploreHotspot"];
+export type ExploreText = Schemas["ExploreText"];
+export type ExploreAction = Schemas["ExploreAction"];
+export type ExploreCommand = Schemas["ExploreCommand"];
+export type ExploreSuggestion = Schemas["ExploreSuggestion"];
+export type ExploreTurnInput = Schemas["ExploreTurnInput"];
+export type ExploreTurnLine = Schemas["ExploreTurnLine"];
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
 const BASE = `${API_URL}/api/v1`;
@@ -139,4 +154,46 @@ export const api = {
   feedback: (b: { message_id?: string; package_id?: string; rating: 1 | -1; reason?: string; comment?: string }) => request<void>("POST", "/feedback", b),
   createReminder: (conversation_id: string, kind: "booking_window_open" | "price_recheck") =>
     request<Schemas["Reminder"]>("POST", "/reminders", { conversation_id, kind }),
+
+  exploreProfile: () => request<ExploreProfile>("GET", "/explore/profile"),
+  exploreResolve: (commands: ExploreCommand[], locale: string) =>
+    request<{ actions: ExploreAction[]; say: string; suggestions: ExploreSuggestion[] }>("POST", "/explore/resolve", { commands, locale }),
 };
+
+/** One message to the 3D companion; calls onLine for each NDJSON line
+ * (actions arrive before the words, so the map moves while it speaks). */
+export async function exploreTurn(body: ExploreTurnInput, onLine: (l: ExploreTurnLine) => void, signal?: AbortSignal): Promise<void> {
+  const h: Record<string, string> = { Accept: "application/x-ndjson", "Content-Type": "application/json" };
+  if (csrf) h["X-CSRF-Token"] = csrf;
+  const res = await fetch(`${BASE}/explore/turn`, { method: "POST", headers: h, credentials: "include", body: JSON.stringify(body), signal });
+  if (!res.ok || !res.body) {
+    const text = await res.text().catch(() => "");
+    let problem: Partial<Problem> = {};
+    try {
+      problem = text ? (JSON.parse(text) as Partial<Problem>) : {};
+    } catch {
+      /* not JSON */
+    }
+    throw new ApiError(res.status, problem);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const raw = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!raw) continue;
+      try {
+        const line = JSON.parse(raw) as ExploreTurnLine;
+        if ((line.type as string) !== "ping") onLine(line);
+      } catch {
+        /* a broken line is skipped */
+      }
+    }
+  }
+}

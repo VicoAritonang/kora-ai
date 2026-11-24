@@ -27,12 +27,15 @@ import (
 	"github.com/koraai/koraai/internal/adapters/tracerlab"
 	"github.com/koraai/koraai/internal/adapters/tracerpg"
 	"github.com/koraai/koraai/internal/agent"
+	"github.com/koraai/koraai/internal/agent/prompts"
 	"github.com/koraai/koraai/internal/auth"
 	"github.com/koraai/koraai/internal/config"
 	"github.com/koraai/koraai/internal/conversation"
 	"github.com/koraai/koraai/internal/costnorm"
 	"github.com/koraai/koraai/internal/domain"
+	"github.com/koraai/koraai/internal/explore"
 	"github.com/koraai/koraai/internal/jobs"
+	"github.com/koraai/koraai/internal/locale"
 	"github.com/koraai/koraai/internal/packagebuilder"
 	"github.com/koraai/koraai/internal/packages"
 	"github.com/koraai/koraai/internal/pipeline"
@@ -89,6 +92,20 @@ func Build(ctx context.Context, cfg *config.Config, log *slog.Logger, opt Option
 	if a.Clock == nil {
 		a.Clock = platform.SystemClock{}
 	}
+	// Market: reference data, default language and display currency are
+	// process-wide and set before anything reads them.
+	if err := reference.Use(cfg.Market.ID); err != nil {
+		return nil, err
+	}
+	locale.SetDefault(cfg.Market.Language)
+	if cfg.Market.ID == reference.MarketSaudi {
+		prompts.SetMarket(prompts.Saudi)
+	} else {
+		prompts.SetMarket(prompts.Japan)
+	}
+	locale.SetDisplay(locale.Display{Currency: cfg.Market.DisplayCurrency, IDRPerUnit: cfg.Market.DisplayIDRPerUnit})
+	log.Info("market", "id", cfg.Market.ID, "language", cfg.Market.Language, "display", cfg.Market.DisplayCurrency,
+		"origins", len(reference.Origins), "destinations", len(reference.Destinations))
 	var err error
 	if a.DB, err = postgres.Open(ctx, cfg.DB.URL, cfg.DB.MaxConns); err != nil {
 		return nil, err
@@ -111,7 +128,11 @@ func Build(ctx context.Context, cfg *config.Config, log *slog.Logger, opt Option
 		log.Error("persona pack unavailable: planning runs will fail with kg_unavailable", "path", cfg.Persona.PackPath, "err", err)
 	} else {
 		a.Persona = p
-		log.Info("persona pack loaded", "version", p.Version(), "name", p.Name())
+		model, embedErr := p.Semantic()
+		log.Info("persona pack loaded", "version", p.Version(), "name", p.Name(), "embeddings", model)
+		if embedErr != nil {
+			log.Warn("persona pack has embeddings but no query embedder: retrieval is lexical + graph only", "err", embedErr)
+		}
 	}
 	if cfg.Memory.Enabled {
 		a.Memory = openpersona.NewMemory(cfg.Memory.URL)
@@ -155,6 +176,9 @@ func Build(ctx context.Context, cfg *config.Config, log *slog.Logger, opt Option
 		fxp = fx.DefaultStatic(a.Clock)
 	}
 	a.FX = costnorm.NewFX(a.DB, fxp, fx.DefaultStatic(a.Clock), a.Clock, log)
+	if d := locale.Current(); d.Currency != "IDR" {
+		a.FX.Pin(d.Currency, d.IDRPerUnit)
+	}
 	a.Norms = costnorm.New(a.DB)
 	a.Index = &priceindex.Index{DB: a.DB, Flights: a.Flights, Stays: a.Stays, FX: a.FX, Norms: a.Norms, Clock: a.Clock, Log: log, TTL: 7 * 24 * time.Hour, Window: cfg.Policy.BookingWindowDays}
 
@@ -250,6 +274,26 @@ func (a *App) BuildPipeline(queue pipeline.JobQueue) {
 		Packages: &packages.Service{DB: a.DB, Flights: a.Flights, Stays: a.Stays, Norms: a.Norms, FX: a.FX, Limiter: a.Limiter,
 			Clock: a.Clock, Policy: a.Policy(), FXMaxAgeDays: cfg.Policy.FXMaxAgeDays},
 		Account: &account.Service{DB: a.DB, Memory: a.Memory, MemoryOn: cfg.Memory.Enabled},
+	}
+	if cfg.Market.ID == reference.MarketSaudi {
+		a.API.Explore = a.Explorer()
+	}
+}
+
+// Explorer builds the 3D explorer of the Saudi market. Its hotels are the
+// sandbox's, the same ones the planner's stay cards show.
+func (a *App) Explorer() *explore.Service {
+	var dir []explore.DirectoryHotel
+	for _, h := range sandbox.SaudiHotelDirectory() {
+		dir = append(dir, explore.DirectoryHotel{City: h.City, Name: h.Name, Area: h.Area, Stars: h.Stars, Rating: h.Rating, WalkM: h.WalkM, Note: h.Note})
+	}
+	var model ports.ModelProvider
+	if a.Cfg.OpenAI.APIKey != "" {
+		model = a.Model
+	}
+	return &explore.Service{
+		Profile: explore.Build(dir, explore.LoadOSM()), Model: model, Guard: a.Guard, Log: a.Log,
+		ModelName: a.Cfg.Models.Companion, Fallback: a.Cfg.Models.CompanionFallback, Effort: a.Cfg.Models.CompanionEffort,
 	}
 }
 

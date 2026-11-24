@@ -14,17 +14,20 @@ import { OrbDock } from "@/features/orb/OrbDock";
 import { LauncherChat } from "@/features/orb/LauncherChat";
 import { useOrb } from "@/features/orb/store";
 import { LanguageSwitch } from "./LanguageSwitch";
+import { AGENT, isSaudi } from "@/lib/market";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const inConversation = path.startsWith("/c/");
+  // The 3D explorer is full screen and brings its own companion.
+  const immersive = path.startsWith("/explore");
   const solid = path.startsWith("/account") || path.startsWith("/auth");
   return (
     <>
       <TopBar solid={solid} />
       <main className="min-h-screen">{children}</main>
-      {!inConversation && <Footer />}
-      {!inConversation && <OrbDock mode="idle" panel={<LauncherChat />} />}
+      {!inConversation && !immersive && <Footer />}
+      {!inConversation && !immersive && <OrbDock mode="idle" panel={<LauncherChat />} />}
     </>
   );
 }
@@ -41,6 +44,7 @@ function TopBar({ solid }: { solid: boolean }) {
   useEffect(() => setMenu(false), [path]);
   const light = solid || scrolled || menu;
   const links = [
+    ...(isSaudi ? [{ href: "/explore", label: t.nav.explore }, { href: "/guide", label: t.nav.guide }] : []),
     { href: "/journeys", label: t.nav.journeys },
     { href: "/tickets", label: t.nav.tickets },
     { href: "/trips", label: t.nav.trips },
@@ -50,9 +54,9 @@ function TopBar({ solid }: { solid: boolean }) {
   return (
     <header className={`fixed inset-x-0 top-0 z-40 transition-colors duration-500 ${light ? "glass border-b border-line/70 text-ink" : "text-white"}`}>
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 md:px-8">
-        <Link href="/" className="flex items-center gap-2.5" aria-label="Kora">
+        <Link href="/" className="flex items-center gap-2.5" aria-label={AGENT}>
           <Orb size={30} />
-          <span className="font-display text-2xl font-semibold tracking-tight">Kora</span>
+          <span className="font-display text-2xl font-semibold tracking-tight">{AGENT}</span>
         </Link>
         <nav className="ml-6 hidden items-center gap-1 md:flex">
           {links.map((l) => (
@@ -78,8 +82,8 @@ function TopBar({ solid }: { solid: boolean }) {
             {me?.is_guest === false ? (me.display_name ?? me.email ?? t.nav.account) : t.nav.account}
           </Link>
           <button
-            onClick={() => useOrb.getState().setOpen(true)}
-            className="hidden items-center gap-2 rounded-full bg-brand py-1.5 pl-1.5 pr-4 text-sm font-semibold text-white shadow-[0_8px_20px_-8px_rgba(224,67,42,.9)] transition hover:bg-brand-deep sm:inline-flex"
+            onClick={() => (path.startsWith("/explore") ? document.getElementById("xplore-ask")?.focus() : useOrb.getState().setOpen(true))}
+            className="hidden items-center gap-2 rounded-full bg-brand py-1.5 pl-1.5 pr-4 text-sm font-semibold text-white shadow-[0_8px_20px_-8px_var(--color-brand)] transition hover:bg-brand-deep sm:inline-flex"
           >
             <Orb size={24} />
             {t.nav.ask}
@@ -129,11 +133,21 @@ function Footer() {
         <div>
           <div className="flex items-center gap-2.5 text-white">
             <Orb size={32} />
-            <span className="font-display text-2xl font-semibold">Kora</span>
+            <span className="font-display text-2xl font-semibold">{AGENT}</span>
           </div>
           <p className="mt-3 max-w-md text-sm">{t.landing.footer}</p>
         </div>
         <nav className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold">
+          {isSaudi && (
+            <Link href="/explore" className="hover:text-white">
+              {t.nav.explore}
+            </Link>
+          )}
+          {isSaudi && (
+            <Link href="/guide" className="hover:text-white">
+              {t.nav.guide}
+            </Link>
+          )}
           <Link href="/journeys" className="hover:text-white">
             {t.nav.journeys}
           </Link>

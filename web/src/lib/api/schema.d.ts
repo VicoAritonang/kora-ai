@@ -1235,6 +1235,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/explore/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 3D explorer profile (Saudi market; 404 not_supported elsewhere) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExploreProfile"];
+                    };
+                };
+                404: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/explore/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve map commands from clicks, without the model */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        locale?: "en" | "id";
+                        commands: components["schemas"]["ExploreCommand"][];
+                    };
+                };
+            };
+            responses: {
+                /** @description Resolved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            actions: components["schemas"]["ExploreAction"][];
+                            say: string;
+                            suggestions: components["schemas"]["ExploreSuggestion"][];
+                        };
+                    };
+                };
+                422: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/explore/turn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One message to the 3D companion, streamed as NDJSON */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ExploreTurnInput"];
+                };
+            };
+            responses: {
+                /** @description NDJSON stream of ExploreTurnLine */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/x-ndjson": components["schemas"]["ExploreTurnLine"];
+                    };
+                };
+                422: components["responses"]["Problem"];
+                429: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meta": {
         parameters: {
             query?: never;
@@ -1574,6 +1702,16 @@ export interface components {
             limits?: {
                 [key: string]: unknown;
             };
+            /** @description saudi | japan */
+            market?: string;
+            /** @description Default reply language: en | id */
+            language?: string;
+            /** @description Every IDR amount is shown in this currency at this fixed rate (the narrator and verifier use the same). */
+            display?: {
+                currency: string;
+                /** Format: int64 */
+                idr_per_unit: number;
+            };
         };
         /** @description One line of application/x-ndjson from /runs/{id}/events. Unknown types must be ignored. */
         StreamLine: {
@@ -1779,6 +1917,280 @@ export interface components {
             code: string;
             message: string;
             retryable: boolean;
+        };
+        ExploreText: {
+            en: string;
+            id: string;
+        };
+        ExploreMountain: {
+            name?: string;
+            lat: number;
+            lon: number;
+            height: number;
+            radius: number;
+        };
+        ExploreRoad: {
+            /** @enum {string} */
+            kind: "ring" | "line" | "rail";
+            name?: string;
+            radius?: number;
+            points?: number[][];
+        };
+        ExploreCity: {
+            /** @enum {string} */
+            id: "MAK" | "MED" | "HJZ";
+            name: components["schemas"]["ExploreText"];
+            arabic: string;
+            lat: number;
+            lon: number;
+            extent: number;
+            mosque?: string;
+            mosque_radius?: number;
+            mountains: components["schemas"]["ExploreMountain"][];
+            roads: components["schemas"]["ExploreRoad"][];
+            coast?: number[][];
+            relief: number;
+            intro: components["schemas"]["ExploreText"];
+            ambient?: string;
+            ambient_credit: components["schemas"]["ExploreText"];
+        };
+        ExplorePlace: {
+            id: string;
+            city: string;
+            kind: string;
+            model: string;
+            name: components["schemas"]["ExploreText"];
+            arabic?: string;
+            lat: number;
+            lon: number;
+            approx?: boolean;
+            summary: components["schemas"]["ExploreText"];
+            story: components["schemas"]["ExploreText"];
+            tip: components["schemas"]["ExploreText"];
+            facts?: components["schemas"]["ExploreText"][];
+            height?: number;
+            link?: string;
+            walk?: string;
+            goto?: string;
+        };
+        ExploreArea: {
+            id: string;
+            city: string;
+            name: string;
+            bearing: number;
+            note: components["schemas"]["ExploreText"];
+        };
+        ExploreHotel: {
+            id: string;
+            city: string;
+            name: string;
+            name_ar?: string;
+            area: string;
+            /** @description 0 = unknown */
+            stars: number;
+            rating?: number;
+            walk_m: number;
+            /** @description walk computed from the map, not listed by a supplier */
+            estimated?: boolean;
+            note?: string;
+            lat: number;
+            lon: number;
+            rooms?: number;
+            levels?: number;
+            website?: string;
+            brand?: string;
+            /** @enum {string} */
+            source?: "osm" | "sandbox";
+        };
+        /** @description A real place from OpenStreetMap. Food prices are estimated bands per person in SAR, not menus. */
+        ExplorePoi: {
+            id: string;
+            city: string;
+            /** @enum {string} */
+            kind: "restaurant" | "fast_food" | "cafe" | "food_court" | "park" | "mosque" | "attraction" | "mall";
+            name: {
+                en: string;
+                ar?: string;
+            };
+            lat: number;
+            lon: number;
+            subtype?: string;
+            brand?: string;
+            food?: components["schemas"]["ExploreText"];
+            cuisine?: string[];
+            price?: number[];
+            /** @enum {string} */
+            price_band?: "budget" | "mid" | "upscale";
+            opening_hours?: string;
+            area_m2?: number;
+            mosque_edge_m?: number;
+            inferred_building?: boolean;
+            has_building: boolean;
+        };
+        ExplorePath: {
+            id: string;
+            city: string;
+            from: string;
+            to: string;
+            /** @enum {string} */
+            mode: "walk" | "car" | "train";
+            name: components["schemas"]["ExploreText"];
+            points: number[][];
+            distance_m?: number;
+            minutes?: number;
+            note: components["schemas"]["ExploreText"];
+        };
+        ExploreTourStep: {
+            target: string;
+            /** @enum {string} */
+            zoom: "wide" | "close" | "street";
+            /** @enum {string} */
+            time?: "dawn" | "day" | "dusk" | "night";
+            say: components["schemas"]["ExploreText"];
+            highlight?: string[];
+            path?: string;
+            hold: number;
+        };
+        ExploreTour: {
+            id: string;
+            city: string;
+            title: components["schemas"]["ExploreText"];
+            kicker: components["schemas"]["ExploreText"];
+            steps: components["schemas"]["ExploreTourStep"][];
+            handoff: components["schemas"]["ExploreText"];
+        };
+        ExploreHotspot: {
+            id: string;
+            title: components["schemas"]["ExploreText"];
+            text: components["schemas"]["ExploreText"];
+            keys: {
+                t: number;
+                x: number;
+                y: number;
+            }[];
+            reviewed: boolean;
+        };
+        ExploreWalk: {
+            id: string;
+            place: string;
+            title: components["schemas"]["ExploreText"];
+            subtitle: components["schemas"]["ExploreText"];
+            splat: string;
+            path: string;
+            audio: string;
+            sh: number;
+            hotspots: components["schemas"]["ExploreHotspot"][];
+            honesty: components["schemas"]["ExploreText"];
+            credits: components["schemas"]["ExploreText"];
+            source: string;
+        };
+        ExploreProfile: {
+            pois: components["schemas"]["ExplorePoi"][];
+            cities: components["schemas"]["ExploreCity"][];
+            places: components["schemas"]["ExplorePlace"][];
+            areas: components["schemas"]["ExploreArea"][];
+            hotels: components["schemas"]["ExploreHotel"][];
+            paths: components["schemas"]["ExplorePath"][];
+            tours: components["schemas"]["ExploreTour"][];
+            walks: components["schemas"]["ExploreWalk"][];
+        };
+        ExplorePoint: {
+            id: string;
+            name: string;
+            kind: string;
+            city: string;
+            lat: number;
+            lon: number;
+            walk_m?: number;
+        };
+        ExploreNear: {
+            id: string;
+            name: string;
+            kind: string;
+            distance_m: number;
+        };
+        ExploreCommand: {
+            /** @enum {string} */
+            op: "fly" | "route" | "radius" | "hotels" | "food" | "search" | "walk" | "tour" | "city" | "time" | "handoff" | "highlight" | "clear";
+            cuisine?: string;
+            /** @enum {string} */
+            band?: "budget" | "mid" | "upscale";
+            query?: string;
+            city?: string;
+            target?: string;
+            /** @enum {string} */
+            zoom?: "wide" | "close" | "street";
+            from?: string;
+            to?: string;
+            /** @enum {string} */
+            mode?: "walk" | "car" | "train";
+            radius_m?: number;
+            max_walk_m?: number;
+            min_stars?: number;
+            area?: string;
+            limit?: number;
+            zone?: string;
+            tour?: string;
+            /** @enum {string} */
+            time?: "dawn" | "day" | "dusk" | "night";
+            prompt?: string;
+            label?: string;
+        };
+        ExploreAction: {
+            /** @enum {string} */
+            type: "city" | "fly" | "route" | "radius" | "hotels" | "pois" | "highlight" | "walk" | "tour" | "time" | "handoff" | "clear";
+            city?: string;
+            target?: string;
+            /** @enum {string} */
+            zoom?: "wide" | "close" | "street";
+            from?: components["schemas"]["ExplorePoint"];
+            to?: components["schemas"]["ExplorePoint"];
+            /** @enum {string} */
+            mode?: "walk" | "car" | "train";
+            points?: number[][];
+            distance_m?: number;
+            minutes?: number;
+            slow_minutes?: number;
+            curated?: string;
+            advice?: string;
+            center?: components["schemas"]["ExplorePoint"];
+            radius_m?: number;
+            inside?: components["schemas"]["ExploreNear"][];
+            mosque_inside?: boolean;
+            ids?: string[];
+            zone?: string;
+            tour?: string;
+            /** @enum {string} */
+            time?: "dawn" | "day" | "dusk" | "night";
+            prompt?: string;
+            label?: string;
+            note?: string;
+        };
+        ExploreSuggestion: {
+            label: string;
+            message?: string;
+            command?: components["schemas"]["ExploreCommand"];
+        };
+        ExploreTurnInput: {
+            /** @enum {string} */
+            city: "MAK" | "MED" | "HJZ";
+            message: string;
+            /** @enum {string} */
+            locale: "en" | "id";
+            focus?: string;
+            history?: {
+                /** @enum {string} */
+                role: "user" | "companion";
+                text: string;
+            }[];
+        };
+        /** @description One NDJSON line of POST /explore/turn. */
+        ExploreTurnLine: {
+            seq?: number;
+            /** @enum {string} */
+            type: "thinking" | "action" | "say.delta" | "say" | "suggestions" | "done" | "error";
+            /** @description action: ExploreAction; say.delta and say: {text}; suggestions: ExploreSuggestion[]; error: {code} */
+            data?: unknown;
         };
     };
     responses: {

@@ -315,6 +315,15 @@ components:
         sandbox: { type: boolean }
         suppliers: { type: object, additionalProperties: { type: string } }
         limits: { type: object, additionalProperties: true }
+        market: { type: string, description: "saudi | japan" }
+        language: { type: string, description: "Default reply language: en | id" }
+        display:
+          type: object
+          description: Every IDR amount is shown in this currency at this fixed rate (the narrator and verifier use the same).
+          required: [currency, idr_per_unit]
+          properties:
+            currency: { type: string }
+            idr_per_unit: { type: integer, format: int64 }
     # --- Workspace (live trip canvas, streamed as NDJSON) ---------------------
     StreamLine:
       type: object
@@ -470,6 +479,250 @@ components:
       type: object
       required: [run_id, code, message, retryable]
       properties: { run_id: { type: string }, code: { type: string }, message: { type: string }, retryable: { type: boolean } }
+
+    # 3D explorer (Saudi market). Coordinates are [lat, lon]; every number
+    # in an action is computed by the API, never by the model.
+    ExploreText: { type: object, required: [en, id], properties: { en: { type: string }, id: { type: string } } }
+    ExploreMountain: { type: object, required: [lat, lon, height, radius], properties: { name: { type: string }, lat: { type: number }, lon: { type: number }, height: { type: number }, radius: { type: number } } }
+    ExploreRoad:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [ring, line, rail] }
+        name: { type: string }
+        radius: { type: number }
+        points: { type: array, items: { type: array, items: { type: number } } }
+    ExploreCity:
+      type: object
+      required: [id, name, arabic, lat, lon, extent, mountains, roads, relief, intro, ambient_credit]
+      properties:
+        id: { type: string, enum: [MAK, MED, HJZ] }
+        name: { $ref: "#/components/schemas/ExploreText" }
+        arabic: { type: string }
+        lat: { type: number }
+        lon: { type: number }
+        extent: { type: number }
+        mosque: { type: string }
+        mosque_radius: { type: number }
+        mountains: { type: array, items: { $ref: "#/components/schemas/ExploreMountain" } }
+        roads: { type: array, items: { $ref: "#/components/schemas/ExploreRoad" } }
+        coast: { type: array, items: { type: array, items: { type: number } } }
+        relief: { type: number }
+        intro: { $ref: "#/components/schemas/ExploreText" }
+        ambient: { type: string }
+        ambient_credit: { $ref: "#/components/schemas/ExploreText" }
+    ExplorePlace:
+      type: object
+      required: [id, city, kind, model, name, lat, lon, summary, story, tip]
+      properties:
+        id: { type: string }
+        city: { type: string }
+        kind: { type: string }
+        model: { type: string }
+        name: { $ref: "#/components/schemas/ExploreText" }
+        arabic: { type: string }
+        lat: { type: number }
+        lon: { type: number }
+        approx: { type: boolean }
+        summary: { $ref: "#/components/schemas/ExploreText" }
+        story: { $ref: "#/components/schemas/ExploreText" }
+        tip: { $ref: "#/components/schemas/ExploreText" }
+        facts: { type: array, items: { $ref: "#/components/schemas/ExploreText" } }
+        height: { type: number }
+        link: { type: string }
+        walk: { type: string }
+        goto: { type: string }
+    ExploreArea: { type: object, required: [id, city, name, bearing, note], properties: { id: { type: string }, city: { type: string }, name: { type: string }, bearing: { type: number }, note: { $ref: "#/components/schemas/ExploreText" } } }
+    ExploreHotel:
+      type: object
+      required: [id, city, name, area, stars, walk_m, lat, lon]
+      properties:
+        id: { type: string }
+        city: { type: string }
+        name: { type: string }
+        name_ar: { type: string }
+        area: { type: string }
+        stars: { type: number, description: "0 = unknown" }
+        rating: { type: number }
+        walk_m: { type: integer }
+        estimated: { type: boolean, description: "walk computed from the map, not listed by a supplier" }
+        note: { type: string }
+        lat: { type: number }
+        lon: { type: number }
+        rooms: { type: integer }
+        levels: { type: number }
+        website: { type: string }
+        brand: { type: string }
+        source: { type: string, enum: [osm, sandbox] }
+    ExplorePoi:
+      description: A real place from OpenStreetMap. Food prices are estimated bands per person in SAR, not menus.
+      type: object
+      required: [id, city, kind, name, lat, lon, has_building]
+      properties:
+        id: { type: string }
+        city: { type: string }
+        kind: { type: string, enum: [restaurant, fast_food, cafe, food_court, park, mosque, attraction, mall] }
+        name: { type: object, required: [en], properties: { en: { type: string }, ar: { type: string } } }
+        lat: { type: number }
+        lon: { type: number }
+        subtype: { type: string }
+        brand: { type: string }
+        food: { $ref: "#/components/schemas/ExploreText" }
+        cuisine: { type: array, items: { type: string } }
+        price: { type: array, items: { type: integer }, minItems: 2, maxItems: 2 }
+        price_band: { type: string, enum: [budget, mid, upscale] }
+        opening_hours: { type: string }
+        area_m2: { type: integer }
+        mosque_edge_m: { type: integer }
+        inferred_building: { type: boolean }
+        has_building: { type: boolean }
+    ExplorePath:
+      type: object
+      required: [id, city, from, to, mode, name, points, note]
+      properties:
+        id: { type: string }
+        city: { type: string }
+        from: { type: string }
+        to: { type: string }
+        mode: { type: string, enum: [walk, car, train] }
+        name: { $ref: "#/components/schemas/ExploreText" }
+        points: { type: array, items: { type: array, items: { type: number } } }
+        distance_m: { type: integer }
+        minutes: { type: integer }
+        note: { $ref: "#/components/schemas/ExploreText" }
+    ExploreTourStep:
+      type: object
+      required: [target, zoom, say, hold]
+      properties:
+        target: { type: string }
+        zoom: { type: string, enum: [wide, close, street] }
+        time: { type: string, enum: [dawn, day, dusk, night] }
+        say: { $ref: "#/components/schemas/ExploreText" }
+        highlight: { type: array, items: { type: string } }
+        path: { type: string }
+        hold: { type: number }
+    ExploreTour:
+      type: object
+      required: [id, city, title, kicker, steps, handoff]
+      properties:
+        id: { type: string }
+        city: { type: string }
+        title: { $ref: "#/components/schemas/ExploreText" }
+        kicker: { $ref: "#/components/schemas/ExploreText" }
+        steps: { type: array, items: { $ref: "#/components/schemas/ExploreTourStep" } }
+        handoff: { $ref: "#/components/schemas/ExploreText" }
+    ExploreHotspot:
+      type: object
+      required: [id, title, text, keys, reviewed]
+      properties:
+        id: { type: string }
+        title: { $ref: "#/components/schemas/ExploreText" }
+        text: { $ref: "#/components/schemas/ExploreText" }
+        keys: { type: array, items: { type: object, required: [t, x, y], properties: { t: { type: number }, x: { type: number }, y: { type: number } } } }
+        reviewed: { type: boolean }
+    ExploreWalk:
+      type: object
+      required: [id, place, title, subtitle, splat, path, audio, sh, hotspots, honesty, credits, source]
+      properties:
+        id: { type: string }
+        place: { type: string }
+        title: { $ref: "#/components/schemas/ExploreText" }
+        subtitle: { $ref: "#/components/schemas/ExploreText" }
+        splat: { type: string }
+        path: { type: string }
+        audio: { type: string }
+        sh: { type: integer }
+        hotspots: { type: array, items: { $ref: "#/components/schemas/ExploreHotspot" } }
+        honesty: { $ref: "#/components/schemas/ExploreText" }
+        credits: { $ref: "#/components/schemas/ExploreText" }
+        source: { type: string }
+    ExploreProfile:
+      type: object
+      required: [cities, places, areas, hotels, paths, tours, walks, pois]
+      properties:
+        pois: { type: array, items: { $ref: "#/components/schemas/ExplorePoi" } }
+        cities: { type: array, items: { $ref: "#/components/schemas/ExploreCity" } }
+        places: { type: array, items: { $ref: "#/components/schemas/ExplorePlace" } }
+        areas: { type: array, items: { $ref: "#/components/schemas/ExploreArea" } }
+        hotels: { type: array, items: { $ref: "#/components/schemas/ExploreHotel" } }
+        paths: { type: array, items: { $ref: "#/components/schemas/ExplorePath" } }
+        tours: { type: array, items: { $ref: "#/components/schemas/ExploreTour" } }
+        walks: { type: array, items: { $ref: "#/components/schemas/ExploreWalk" } }
+    ExplorePoint:
+      type: object
+      required: [id, name, kind, city, lat, lon]
+      properties: { id: { type: string }, name: { type: string }, kind: { type: string }, city: { type: string }, lat: { type: number }, lon: { type: number }, walk_m: { type: integer } }
+    ExploreNear: { type: object, required: [id, name, kind, distance_m], properties: { id: { type: string }, name: { type: string }, kind: { type: string }, distance_m: { type: integer } } }
+    ExploreCommand:
+      type: object
+      required: [op]
+      properties:
+        op: { type: string, enum: [fly, route, radius, hotels, food, search, walk, tour, city, time, handoff, highlight, clear] }
+        cuisine: { type: string }
+        band: { type: string, enum: [budget, mid, upscale] }
+        query: { type: string }
+        city: { type: string }
+        target: { type: string }
+        zoom: { type: string, enum: [wide, close, street] }
+        from: { type: string }
+        to: { type: string }
+        mode: { type: string, enum: [walk, car, train] }
+        radius_m: { type: integer, minimum: 100, maximum: 5000 }
+        max_walk_m: { type: integer }
+        min_stars: { type: integer }
+        area: { type: string }
+        limit: { type: integer }
+        zone: { type: string }
+        tour: { type: string }
+        time: { type: string, enum: [dawn, day, dusk, night] }
+        prompt: { type: string, maxLength: 600 }
+        label: { type: string }
+    ExploreAction:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [city, fly, route, radius, hotels, pois, highlight, walk, tour, time, handoff, clear] }
+        city: { type: string }
+        target: { type: string }
+        zoom: { type: string, enum: [wide, close, street] }
+        from: { $ref: "#/components/schemas/ExplorePoint" }
+        to: { $ref: "#/components/schemas/ExplorePoint" }
+        mode: { type: string, enum: [walk, car, train] }
+        points: { type: array, items: { type: array, items: { type: number } } }
+        distance_m: { type: integer }
+        minutes: { type: integer }
+        slow_minutes: { type: integer }
+        curated: { type: string }
+        advice: { type: string }
+        center: { $ref: "#/components/schemas/ExplorePoint" }
+        radius_m: { type: integer }
+        inside: { type: array, items: { $ref: "#/components/schemas/ExploreNear" } }
+        mosque_inside: { type: boolean }
+        ids: { type: array, items: { type: string } }
+        zone: { type: string }
+        tour: { type: string }
+        time: { type: string, enum: [dawn, day, dusk, night] }
+        prompt: { type: string }
+        label: { type: string }
+        note: { type: string }
+    ExploreSuggestion: { type: object, required: [label], properties: { label: { type: string }, message: { type: string }, command: { $ref: "#/components/schemas/ExploreCommand" } } }
+    ExploreTurnInput:
+      type: object
+      required: [city, message, locale]
+      properties:
+        city: { type: string, enum: [MAK, MED, HJZ] }
+        message: { type: string, minLength: 1, maxLength: 500 }
+        locale: { type: string, enum: [en, id] }
+        focus: { type: string }
+        history: { type: array, maxItems: 8, items: { type: object, required: [role, text], properties: { role: { type: string, enum: [user, companion] }, text: { type: string } } } }
+    ExploreTurnLine:
+      description: One NDJSON line of POST /explore/turn.
+      type: object
+      required: [type]
+      properties:
+        seq: { type: integer }
+        type: { type: string, enum: [thinking, action, say.delta, say, suggestions, done, error] }
+        data: { description: "action: ExploreAction; say.delta and say: {text}; suggestions: ExploreSuggestion[]; error: {code}" }
 
 paths:
   /auth/guest:
@@ -671,5 +924,45 @@ paths:
                 reason: { type: string, enum: [price_wrong, not_relevant, too_expensive, missing_info, other] }
                 comment: { type: string, maxLength: 2000 }
       responses: { "201": { description: Stored } }
+  /explore/profile:
+    get:
+      summary: 3D explorer profile (Saudi market; 404 not_supported elsewhere)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ExploreProfile" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+  /explore/resolve:
+    post:
+      summary: Resolve map commands from clicks, without the model
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [commands]
+              properties:
+                locale: { type: string, enum: [en, id] }
+                commands: { type: array, minItems: 1, maxItems: 6, items: { $ref: "#/components/schemas/ExploreCommand" } }
+      responses:
+        "200":
+          description: Resolved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [actions, say, suggestions]
+                properties:
+                  actions: { type: array, items: { $ref: "#/components/schemas/ExploreAction" } }
+                  say: { type: string }
+                  suggestions: { type: array, items: { $ref: "#/components/schemas/ExploreSuggestion" } }
+        "422": { $ref: "#/components/responses/Problem" }
+  /explore/turn:
+    post:
+      summary: One message to the 3D companion, streamed as NDJSON
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ExploreTurnInput" } } } }
+      responses:
+        "200": { description: "NDJSON stream of ExploreTurnLine", content: { application/x-ndjson: { schema: { $ref: "#/components/schemas/ExploreTurnLine" } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
   /meta:
     get: { summary: Supported places, limits, version, security: [], responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Meta" } } } } } }

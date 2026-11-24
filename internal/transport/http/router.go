@@ -71,6 +71,10 @@ func Router(a *handlers.API, log *slog.Logger) http.Handler {
 			r.Post("/reminders", a.CreateReminder)
 			r.Delete("/reminders/{id}", a.DeleteReminder)
 			r.Post("/feedback", a.Feedback)
+
+			r.Get("/explore/profile", a.ExploreProfile)
+			r.Post("/explore/resolve", a.ExploreResolve)
+			r.Post("/explore/turn", a.ExploreTurn)
 		})
 	})
 

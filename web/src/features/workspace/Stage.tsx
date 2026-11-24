@@ -4,10 +4,12 @@
 // the page to a chapter, spotlight it and send a "comet" from the orb, and
 // highlight actions make a package glow. Buttons send structured actions back.
 import { AnimatePresence, animate, motion, useMotionValue } from "motion/react";
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DestinationEstimate, FlightCard, ItineraryDay, StayCard, Suggestion, Workspace, WorkspacePackage } from "@/lib/api/client";
 import { date, dayDate, money, rupiah } from "@/lib/format";
 import { sceneFor } from "@/lib/journeys";
+import { isSaudi, scenes } from "@/lib/market";
 import { useWorkspace, type View } from "@/lib/workspace/store";
 import { useT } from "@/i18n";
 import { Badge, Button, Switch } from "@/components/ui";
@@ -534,7 +536,19 @@ export function StayCardTicket({ c, index = 0, onStay, busy = false }: { c: Stay
       total={c.per_night_idr ? `${t.total} ${rupiah(c.total_idr)}` : undefined}
       glow={c.used_by.length > 0}
       stamp={c.used_by.length ? `${t.stage.usedIn} ${c.used_by.map((x) => t.tiers[x]).join(" · ")}` : null}
-      badges={c.sandbox ? <Badge tone="est">sandbox</Badge> : undefined}
+      badges={
+        c.sandbox || isSaudi ? (
+          <>
+            {c.sandbox && <Badge tone="est">sandbox</Badge>}
+            {/* Saudi: open the hotel in the 3D explorer (1 km ring, walk to the mosque). */}
+            {isSaudi && (
+              <Link href={`/explore?hotel=${encodeURIComponent(c.name)}`} className="rounded-full border border-brand/40 px-2 py-0.5 text-[11px] font-bold text-brand-deep hover:bg-brand hover:text-white">
+                {t.explore.nav} ↗
+              </Link>
+            )}
+          </>
+        ) : undefined
+      }
       action={onStay && c.area ? { label: t.canvas.stayHere, onClick: () => onStay(c.area!), disabled: busy } : undefined}
     />
   );
@@ -747,7 +761,7 @@ function EmptyStage() {
   const { sendText, busy } = useConversation();
   return (
     <section className="relative min-h-screen overflow-hidden bg-night text-white">
-      <Scene variant="fuji" time="dawn" petals />
+      <Scene variant={scenes.empty} time="dawn" petals />
       <div className="absolute inset-0 bg-gradient-to-b from-night/40 via-transparent to-night/80" />
       <div className="relative mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center px-4 pt-16 text-center">
         <Orb size={96} mode={busy ? "thinking" : "idle"} />
