@@ -2,6 +2,21 @@
 
 Agen AI yang menjawab *"mau ke X, butuh berapa?"* dan *"punya Rp Y, bisa ke mana?"* dengan paket **Hemat / Seimbang / Nyaman** yang dirinci per item, dengan label **live** (dari supplier) atau **estimasi** (dari acuan biaya). LLM tidak pernah menulis atau menghitung harga; semua angka disusun kode Go yang deterministik.
 
+## Market
+
+Satu kode, dua lini produk, dipilih dengan `MARKET` di `.env` (api, worker, dan build web membaca nilai yang sama):
+
+| `MARKET` | Cakupan | Bahasa default | Tampilan harga | Persona |
+|---|---|---|---|---|
+| `saudi` (default) | Umrah dan wisata ke Makkah, Madinah, Jeddah (+ paket gabungan Umrah Makkah→Madinah) dari ±170 bandara dunia | Inggris (Indonesia didukung) | USD, kurs tetap `DISPLAY_IDR_PER_UNIT` | Rihla — `persona/rihla@1.0.0.persona` (sumber: `persona/rihla/`) |
+| `japan` | Osaka, Kyoto, Tokyo dari Jakarta, Surabaya, Denpasar | Indonesia | Rupiah | Kora — `persona/kora@1.0.0.persona` |
+
+Semua hitungan internal tetap dalam IDR; narator, verifier, dan web menampilkan angka yang sama dalam mata uang tampilan. Data dummy Saudi: `internal/adapters/sandbox/saudi.go` (maskapai, hotel fiktif, musim Ramadan/Haji) dan `scripts/saudi-norms.py` → `data/norms/{umrah,makkah,madinah,jeddah}.json`. Ganti market lalu `docker compose up --build`.
+
+**Jelajah 3D (market saudi):** peta 3D Makkah, Madinah, dan rute Hijaz dengan Rihla sebagai pendamping yang menggerakkan peta, di http://localhost:3000/explore. Lihat [docs/explore/JELAJAH_3D.md](docs/explore/JELAJAH_3D.md).
+
+**Serah terima & status:** [docs/HANDOVER.md](docs/HANDOVER.md).
+
 Rencana teknis: [`docs/`](docs/) (mulai dari [TECHNICAL_SPEC](docs/TECHNICAL_SPEC.md)). Penyimpangan dan temuan implementasi: [IMPLEMENTATION_NOTES](docs/IMPLEMENTATION_NOTES.md).
 
 ## Arsitektur singkat
@@ -40,6 +55,7 @@ Prasyarat: Docker, Node 20+. Go **tidak** perlu terpasang: `scripts/go.sh` menja
 | `scripts/go.sh run ./cmd/worker refresh-index` | Isi ulang Indeks Biaya Destinasi |
 | `scripts/go.sh run ./cmd/worker import-norms data/norms/osaka.json` | Impor norma biaya hasil kurasi |
 | `scripts/train-persona.sh` | Latih ulang `persona/packs/kora.persona` dari `persona/sources` |
+| `python3 scripts/saudi-norms.py && node scripts/build-schema.mjs` | Regenerasi norma biaya Saudi dan `db/seed.sql` |
 | `node scripts/build-schema.mjs` | Regenerasi `db/schema.sql`, `db/seed.sql`, migrasi goose |
 | `cd web && npm run generate` | Regenerasi tipe TypeScript dari `api/openapi.yaml` |
 

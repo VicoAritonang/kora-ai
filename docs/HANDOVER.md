@@ -1,0 +1,157 @@
+# Serah terima — Kora AI (market Saudi: Rihla + Jelajah 3D)
+
+Status per **24 November 2026**. Dokumen ini untuk tim yang melanjutkan proyek. Targetnya ±60% dari standar serah terima tim IT kami: cukup untuk menjalankan, memahami, dan melanjutkan tanpa pemilik lama. Bagian "Yang belum ada" mendaftar 40% sisanya.
+
+Branch: `staging/saudi-explorer` (berbasis `main` @ `46e859b`). Belum di-push.
+
+---
+
+## 1. Ringkasan
+
+Kora adalah agen perjalanan AI berbasis budget: Go API + Next.js. Satu kode, dua market (`MARKET=japan|saudi`). Fokus saat ini adalah **market Saudi (persona Rihla)** untuk Umrah dan ziarah Makkah–Madinah. Market Jepang dibekukan: berfungsi, tidak dikembangkan.
+
+Fitur utama yang baru adalah **Jelajah 3D** di `/explore`. Isinya peta 3D Makkah dan Madinah dari data nyata (OpenStreetMap + elevasi) yang dirender dengan WebGPU, dengan Rihla sebagai pendamping yang *menggerakkan peta*:
+- Terbang ke tempat yang dibicarakan.
+- Menggambar rute sambil terbang menyusurinya.
+- Melingkari radius dan menyebut hotel serta tempat makan di dalamnya.
+- Mencari hotel/restoran asli.
+- Memandu tur, dan membuka jalan kaki 3D di Uhud (Gaussian splat).
+- Menyerahkan permintaan ke planner untuk dihitung paketnya.
+
+**Tingkat kesiapan: eksperimental.** Layak untuk demo internal dan staging, belum untuk produksi (lihat §7).
+
+## 2. Status per area
+
+| Area | Status | Catatan |
+|---|---|---|
+| Planner paket (pipeline inti, market Saudi) | ✅ Berfungsi | Supplier masih **sandbox** (harga simulasi, hotel fiktif) |
+| Market Jepang | ✅ Beku | Tidak diubah |
+| Jelajah 3D — peta Makkah/Madinah (OSM + elevasi, WebGPU) | ✅ Berfungsi | Diuji visual di WebGL2 (headless); WebGPU asli belum diverifikasi manusia di banyak perangkat |
+| 18 tipe bangunan + masjid utama 1:1 | ✅ | Blok yang belum dipetakan OSM **disimpulkan** (ditandai) |
+| Hotel asli (1.005) + info | ✅ | Jarak jalan ke masjid = **perkiraan** dari poligon masjid |
+| Restoran: makanan + kisaran harga | ⚠️ Estimasi | OSM tidak memuat harga; tabel estimasi per masakan/merek (§6) |
+| Companion AI (model + tool peta) | ✅ | gpt-5-mini; cadangan berbasis aturan bila model gagal/lambat |
+| Tur berpemandu (Madinah, Umrah pertama, seluruh perjalanan) | ✅ | Teks editorial berstatus draf |
+| Jalan kaki 3D Uhud (splat) | ✅ | Dari paket `madinah-nabawi-uhud.zip`; video 1,5 GB sengaja tidak dipakai |
+| **Integrasi API pemesanan hotel** | ❌ Belum | Tombol "Pesan lewat Rihla" baru menyerahkan nama hotel ke planner (sandbox) |
+| Staging (Docker Compose) | ✅ | `deploy/compose/docker-compose.staging.yml` + smoke test |
+| CI (`.github/workflows/ci.yml`) | ✅ Dasar | Go (vet, test -race, govulncheck, sinkron SQL, integrasi store), web (sinkron tipe OpenAPI, typecheck, test, `next build`), build image Docker. Belum: golangci-lint, smoke test, e2e |
+
+## 3. Arsitektur singkat
+
+```
+web (Next.js 15, React 19)                         api (Go, chi)
+  /explore ── World (three.js WebGPU + TSL) ◄── GET  /api/v1/explore/profile   kota, landmark, 1.005 hotel, 681 tempat
+           ── Director (aksi berurutan, tur) ◄── POST /api/v1/explore/resolve   klik → aksi (tanpa model)
+           ── WalkView (splat Uhud)          ◄── POST /api/v1/explore/turn      pesan → NDJSON (aksi lalu ucapan)
+  /c/[id]  ── planner workspace              ◄── /conversations, /runs …        pipeline inti (lihat docs/)
+Postgres (Neon) · Redis · guardrails in-process · OpenAI (planner, companion) · OpenRouter (JEV)
+```
+
+Prinsip yang wajib dijaga (dari desain awal repo):
+1. **Model tidak pernah menulis angka sendiri.** Jarak, menit, harga, dan jumlah dihitung kode. Companion memvalidasi setiap kalimat berangka terhadap hasil tool dan membuang yang tidak cocok (`internal/explore/companion.go`, *grounder*).
+2. **Batas modul** dijaga `depguard` (`.golangci.yml`). `internal/explore` adalah modul aplikasi: tidak boleh mengimpor adapter.
+3. Tipe TypeScript **digenerate dari `api/openapi.yaml`** (`cd web && npm run generate`).
+
+### Peta folder fitur Saudi/3D
+
+| Path | Isi |
+|---|---|
+| `internal/explore/` | Profil destinasi (`saudi.go`), data OSM ter-embed (`data/`, `osm.go`), eksekutor aksi (`exec.go`), companion LLM (`companion.go`), aturan cadangan (`intent.go`), test |
+| `internal/transport/http/handlers/explore.go` | 3 endpoint explorer |
+| `web/src/features/explore/` | UI (`Explorer.tsx`), director, store, suara, `engine/` (World, city, materials TSL, terrain, dem, sky, orb, models), `walk/` |
+| `scripts/explore-osm.mjs` | Pipeline data OSM + elevasi |
+| `web/public/explore/` | Data peta, tile elevasi, splat Uhud, audio (±25 MB) |
+| `docs/explore/JELAJAH_3D.md` | Dokumentasi teknis fitur |
+
+## 4. Menjalankan
+
+### Lokal (pengembangan)
+
+```sh
+docker compose up -d --build redis api worker       # api :8080 (membaca .env)
+cd web && npm install && npm run dev                 # web :3000 → http://localhost:3000/explore
+```
+
+`.env` minimal: `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `NEON_DB_URL` (lihat `.env.example`).
+
+> **Jebakan Windows:** bila ada variabel environment `OPENAI_API_KEY` di tingkat User/System, `go run ./cmd/api` di host akan memakainya, bukan nilai di `.env` (config tidak menimpa env yang sudah ada). Gejalanya: companion selalu "mode rules" dengan 429 kuota. Jalankan lewat Docker (aman) atau hapus variabel itu.
+
+### Staging
+
+```sh
+cp .env.staging.example .env.staging   # isi: URL HTTPS, kunci acak ≥32 karakter, key staging, DB staging
+docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.staging.yml \
+  --env-file .env.staging up -d --build redis api worker web
+scripts/smoke-staging.sh                # atau API=… WEB=… scripts/smoke-staging.sh untuk server
+```
+
+Catatan staging:
+- `APP_ENV=staging` mengaktifkan cookie *secure*. Pasang reverse proxy HTTPS (Caddy/Nginx/Traefik) di depan port 3000 dan 8080. Web dan API sebaiknya **satu situs** (mis. `staging.example.com` dan `api.staging.example.com`) agar cookie sesi SameSite=Lax terkirim.
+- `NEXT_PUBLIC_API_URL` di-*bake* saat build web: ubah lalu build ulang.
+- Gunakan database dan API key **terpisah** dari produksi. Terapkan `db/schema.sql` dan `db/seed.sql` ke database staging.
+- Diverifikasi 24 Nov 2026 secara lokal: stack staging penuh (4 container, termasuk web dari image produksi) lulus seluruh `scripts/smoke-staging.sh`.
+
+### Test
+
+| Perintah | Cakupan |
+|---|---|
+| `go test ./...` | Unit Go, termasuk 13 test explorer (geo, rute, radius, grounding angka, intent, data OSM asli, jaring pengaman) |
+| `go vet ./...` | — |
+| `cd web && npx tsc --noEmit && npx vitest run` | Typecheck + unit web (9) |
+| `scripts/smoke-staging.sh` | API + explorer + companion + aset web pada stack yang berjalan |
+
+Semua hijau pada 24 Nov 2026.
+
+## 5. Data & lisensi (wajib dibaca sebelum rilis publik)
+
+| Data | Lisensi / sumber | Kewajiban |
+|---|---|---|
+| Peta (bangunan, jalan, POI) | OpenStreetMap, **ODbL** | Atribusi "© OpenStreetMap contributors" (sudah tampil). Data turunan yang dibagikan harus tetap ODbL |
+| Elevasi | Terrain Tiles (Mapzen/AWS open data) | Atribusi sumber (di layar Kredit) |
+| Rekaman Uhud & audio Nabawi | YouTube "Impressions from Everywhere", **CC BY** | Atribusi + keterangan perubahan (sudah). **Risiko:** video diunduh dengan yt-dlp, yang tidak sejalan dengan ToS YouTube (lihat `docs/explore/KREDIT-DAN-LISENSI.md`). Sebaiknya minta file asli ke kreator sebelum rilis publik |
+| Google Maps | **Tidak dipakai** | ToS melarang menyalin data peta; 3D Tiles hanya lewat tile berbayar |
+
+Memperbarui data peta: `node scripts/explore-osm.mjs --refresh`, lalu build ulang api (data ter-embed) dan web.
+
+## 6. Keputusan penting & alasannya
+
+- **Harga restoran adalah estimasi** dari tabel masakan/merek di `scripts/explore-osm.mjs` (`BRANDS`, `CUISINE`). Acuannya situs pihak ketiga yang tidak resmi (Al Baik ±SAR 15–35, food court hotel 20–45, restoran menengah 60–160). UI dan Rihla selalu menyebutnya estimasi.
+- **Bangunan perkiraan**: OSM baru memetakan ±3 ribu bangunan di Makkah dan ±1,3 ribu di Madinah. Sisanya (±36 ribu) disimpulkan di sepanjang jalan asli, dimulai dari yang terdekat ke masjid, dan diberi label jujur.
+- **Hotel di peta = OSM asli; hotel di planner = sandbox fiktif.** Keduanya belum terhubung (§7, prioritas 1).
+- **Jaring pengaman companion**: bila pengguna jelas meminta rute/radius/hotel/makanan/harga/tur tapi model lupa memanggil tool-nya, aturan menjalankannya. Rihla tidak bisa mengaku melakukan sesuatu yang tidak terjadi.
+
+## 7. Risiko, utang teknis, dan backlog (berurutan prioritas)
+
+| # | Item | Ukuran | Alasan |
+|---|---|---|---|
+| 1 | **Hubungkan API hotel internal**: cocokkan hotel OSM (`internal/explore/osm.go`: id, nama EN/AR, koordinat) dengan katalog pemesanan; tampilkan ketersediaan/harga *live*; ganti sandbox di planner | L | Inti nilai bisnis "AI bisa booking, orang lihat aslinya" |
+| 2 | Uji WebGPU nyata di perangkat target (Chrome/Edge desktop, Android, iOS Safari 26+) dan ukur fps; tambah mode "ringan" | M | Hanya WebGL2 headless yang diuji otomatis |
+| 3 | Tinjauan konten oleh ahli: teks tempat, tur, hotspot Uhud (berstatus draf) | M | Konten keagamaan harus akurat |
+| 4 | Lisensi video Uhud/Nabawi (minta file asli ke kreator) | S | Risiko ToS sebelum rilis publik |
+| 5 | CI: tambah golangci-lint (depguard) dan job smoke test terhadap staging setelah deploy | S | Lint dan smoke saat ini manual |
+| 6 | Tes e2e (Playwright) untuk alur explorer + companion | M | Tidak ada tes UI otomatis |
+| 7 | Kartu info versi mobile (kini hanya ≥768 px; mobile mengandalkan gelembung bicara) | S | UX mobile |
+| 8 | Kualitas data OSM: nama hanya Arab, entri keliru (hotel bernama "hotel", parkir bertanda hotel); daftar blokir + transliterasi | S | Kebersihan data |
+| 9 | Harga restoran nyata (sumber berlisensi/kemitraan) untuk menggantikan estimasi | M | Akurasi |
+| 10 | Budget performa: peta ±2,4 MB + elevasi 3,6 MB per kota; pertimbangkan tiling/streaming dan kompresi | M | Waktu muat di jaringan lambat |
+
+## 8. Yang belum ada (40% sisanya dari standar penuh)
+
+- Deploy otomatis (CD) ke staging/produksi; CI baru sampai build image.
+- Monitoring/alerting (log terpusat, metrik, uptime), *runbook* insiden.
+- Audit keamanan & privasi (pentest, review UU PDP untuk riwayat percakapan companion, rate limit per IP di depan proxy).
+- Load test dan target SLO.
+- Audit aksesibilitas (keyboard/screen reader untuk peta 3D).
+- Dokumentasi API publik selain `api/openapi.yaml`.
+- Backup/restore database staging, rotasi kunci.
+
+## 9. Kontak & akses (isi oleh pemilik proyek)
+
+| Hal | Pemilik / lokasi |
+|---|---|
+| Pemilik produk | _isi_ |
+| API key OpenAI / OpenRouter (staging) | _isi_ — jangan pakai key produksi |
+| Database Neon (branch staging) | _isi_ |
+| Server staging + domain + TLS | _isi_ |
+| Dokumentasi API hotel internal | _isi_ (dibutuhkan untuk backlog #1) |

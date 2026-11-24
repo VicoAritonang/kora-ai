@@ -1,0 +1,28 @@
+# Staging: the whole stack in containers (redis, api, worker, web), with
+# staging secrets and APP_ENV=staging (secure cookies, guardrails engine
+# required). Put an HTTPS reverse proxy in front for a shared server.
+#
+#   cp .env.staging.example .env.staging     # fill it in (never commit it)
+#   docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.staging.yml \
+#     --env-file .env.staging up -d --build redis api worker web
+#   scripts/smoke-staging.sh                 # checks api, explorer and web
+#
+# The database stays external (Neon): apply db/schema.sql and db/seed.sql
+# to the staging database first (README, "Menjalankan").
+name: kora-staging
+
+x-staging-env: &staging-env
+  env_file: !override [../../.env.staging]
+  environment:
+    APP_ENV: staging
+
+services:
+  api:
+    <<: *staging-env
+  worker:
+    <<: *staging-env
+  web:
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:?set NEXT_PUBLIC_API_URL in .env.staging}"
+        NEXT_PUBLIC_MARKET: "${MARKET:-saudi}"

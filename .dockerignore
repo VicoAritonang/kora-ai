@@ -8,3 +8,4 @@
 eval/reports
 **/*.tsbuildinfo
 .git
+data/explore/raw

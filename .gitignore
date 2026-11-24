@@ -1,6 +1,7 @@
 .env
 .env.*
 !.env.example
+!.env.staging.example
 eval/reports/*
 !eval/reports/.gitkeep
 web/node_modules
@@ -10,3 +11,9 @@ web/.next
 
 # SSH keys never belong in the repo
 *.pem
+
+# 3D explorer: raw Overpass downloads (regenerate with scripts/explore-osm.mjs --refresh)
+data/explore/raw/
+
+# Source package of the Uhud/Nabawi recordings (1.5 GB); only its light assets live in web/public/explore/media
+madinah-nabawi-uhud.zip
