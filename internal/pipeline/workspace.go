@@ -12,6 +12,7 @@ import (
 	"github.com/koraai/koraai/internal/agent"
 	"github.com/koraai/koraai/internal/domain"
 	"github.com/koraai/koraai/internal/priceindex"
+	"github.com/koraai/koraai/internal/reference"
 )
 
 // The workspace is the live state of the trip canvas in the web app. The
@@ -194,7 +195,7 @@ func (r *Runner) wsReset(ctx context.Context, st *runState) {
 			rec := recommend(full, "")
 			s.Packages = packageCards(full, rec, false)
 			s.Recommendation = map[string]any{"tier": rec, "source": "code"}
-			s.Suggestions = suggestions(full, rec, st.state)
+			s.Suggestions = suggestions(st, full, rec)
 			s.Itinerary = itineraryFromPackage(pick(full, rec))
 			s.Flights = map[string]any{"status": "ready", "items": flightCardsFromPackages(full)}
 			s.Stays = map[string]any{"status": "ready", "items": stayCardsFromPackages(full)}
@@ -216,11 +217,11 @@ func (r *Runner) wsOnEvent(ctx context.Context, st *runState, typ string, payloa
 		switch p["phase"] {
 		case "searching_flights":
 			r.wsSet(ctx, st, set("/flights/status", "searching"))
-			r.wsFocus(ctx, st, "flights", "Kora sedang mencari penerbangan")
+			r.wsFocus(ctx, st, "flights", st.t("Mencari penerbangan", "Searching flights"))
 		case "searching_stays":
 			r.wsSet(ctx, st, set("/stays/status", "searching"))
 		case "estimating":
-			r.wsFocus(ctx, st, "destinations", "Membandingkan destinasi")
+			r.wsFocus(ctx, st, "destinations", st.t("Membandingkan destinasi", "Comparing destinations"))
 		}
 	case "run.started":
 		if m, ok := payload.(map[string]any); ok {
@@ -237,7 +238,7 @@ func (r *Runner) wsOnEvent(ctx context.Context, st *runState, typ string, payloa
 			r.wsSet(ctx, st, set("/trip", m["trip_state"]))
 		}
 	case "assumptions":
-		r.wsFocus(ctx, st, "brief", "Asumsi yang dipakai")
+		r.wsFocus(ctx, st, "brief", st.t("Asumsi yang dipakai", "Assumptions used"))
 	case "clarification":
 		r.wsSet(ctx, st, set("/clarification", payload))
 	case "notice":
@@ -251,7 +252,7 @@ func (r *Runner) wsOnEvent(ctx context.Context, st *runState, typ string, payloa
 		r.wsFinalPackages(ctx, st)
 	case "destinations.ready":
 		r.wsSet(ctx, st, set("/destinations", st.dests))
-		r.wsFocus(ctx, st, "destinations", "Perkiraan per destinasi")
+		r.wsFocus(ctx, st, "destinations", st.t("Perkiraan per destinasi", "Estimates per destination"))
 	case "run.completed", "run.failed":
 		status := "completed"
 		if typ == "run.failed" {
@@ -282,7 +283,7 @@ func (r *Runner) wsFromTool(ctx context.Context, st *runState, tool any) {
 			value["status"] = "empty"
 		}
 		r.wsSet(ctx, st, set("/flights", value))
-		r.wsFocus(ctx, st, "flights", "Kandidat penerbangan")
+		r.wsFocus(ctx, st, "flights", st.t("Kandidat penerbangan", "Flight candidates"))
 	case "search_stays":
 		rc.Lock()
 		cards := stayCards(rc.Stays)
@@ -292,7 +293,7 @@ func (r *Runner) wsFromTool(ctx context.Context, st *runState, tool any) {
 			status = "empty"
 		}
 		r.wsSet(ctx, st, set("/stays", map[string]any{"status": status, "items": cards}))
-		r.wsFocus(ctx, st, "stays", "Kandidat penginapan")
+		r.wsFocus(ctx, st, "stays", st.t("Kandidat penginapan", "Hotel candidates"))
 	case "search_activities":
 		rc.Lock()
 		var acts []ActivityCard
@@ -310,7 +311,7 @@ func (r *Runner) wsFromTool(ctx context.Context, st *runState, tool any) {
 		days := itineraryFromPlan(rc)
 		rc.Unlock()
 		r.wsSet(ctx, st, set("/itinerary", days))
-		r.wsFocus(ctx, st, "itinerary", "Rencana harian disusun")
+		r.wsFocus(ctx, st, "itinerary", st.t("Rencana harian disusun", "Day-by-day plan drafted"))
 	case "build_packages":
 		rc.Lock()
 		var prev []domain.Package
@@ -321,7 +322,7 @@ func (r *Runner) wsFromTool(ctx context.Context, st *runState, tool any) {
 		if len(prev) > 0 {
 			rec := recommend(prev, presentedTier(st))
 			r.wsSet(ctx, st, set("/packages", packageCards(prev, rec, true)))
-			r.wsFocus(ctx, st, "packages", "Paket sedang disusun")
+			r.wsFocus(ctx, st, "packages", st.t("Paket sedang disusun", "Building packages"))
 		}
 	case "present_to_user":
 		rc.Lock()
@@ -352,7 +353,7 @@ func (r *Runner) wsFinalPackages(ctx context.Context, st *runState) {
 	r.wsSet(ctx, st,
 		set("/packages", packageCards(st.packages, rec, false)),
 		set("/recommendation", map[string]any{"tier": rec, "source": source, "reason": reason}),
-		set("/suggestions", suggestions(st.packages, rec, st.state)),
+		set("/suggestions", suggestions(st, st.packages, rec)),
 		set("/itinerary", itineraryFromPackage(pick(st.packages, rec))),
 	)
 	// Flights/stays panels mark which tier uses which candidate.
@@ -368,7 +369,7 @@ func (r *Runner) wsFinalPackages(ctx context.Context, st *runState) {
 			r.wsSet(ctx, st, set("/stays/items", s))
 		}
 	}
-	r.wsFocus(ctx, st, "packages", "Paket siap dibandingkan")
+	r.wsFocus(ctx, st, "packages", st.t("Paket siap dibandingkan", "Packages ready to compare"))
 	if p := pick(st.packages, rec); p != nil {
 		st.emit(ctx, "ui.action", true, "workspace", map[string]any{"action": "highlight", "target": map[string]any{"kind": "package", "id": p.ID, "tier": rec}}, nil)
 	}
@@ -487,7 +488,8 @@ func packageCards(pkgs []domain.Package, rec string, draft bool) []PackageCard {
 
 // suggestions turns the builder's alternatives and common refinements into
 // buttons that send structured actions (see conversation.PostAction).
-func suggestions(pkgs []domain.Package, rec string, s domain.TripState) []Suggestion {
+func suggestions(st *runState, pkgs []domain.Package, rec string) []Suggestion {
+	s := st.state
 	var out []Suggestion
 	add := func(id, label string, action map[string]any) {
 		out = append(out, Suggestion{ID: id, Label: label, Action: action})
@@ -509,13 +511,13 @@ func suggestions(pkgs []domain.Package, rec string, s domain.TripState) []Sugges
 		}
 	}
 	if s.Nights != nil && *s.Nights < 14 {
-		add("more-night", "Tambah 1 malam", map[string]any{"type": "set_slot", "payload": map[string]any{"nights": *s.Nights + 1}})
+		add("more-night", st.t("Tambah 1 malam", "Add a night"), map[string]any{"type": "set_slot", "payload": map[string]any{"nights": *s.Nights + 1}})
 	}
 	if s.Nights != nil && *s.Nights > 2 {
-		add("less-night", "Kurangi 1 malam", map[string]any{"type": "set_slot", "payload": map[string]any{"nights": *s.Nights - 1}})
+		add("less-night", st.t("Kurangi 1 malam", "One night less"), map[string]any{"type": "set_slot", "payload": map[string]any{"nights": *s.Nights - 1}})
 	}
-	add("cheaper", "Cari opsi lebih hemat", map[string]any{"type": "tier_shift", "payload": map[string]any{"direction": "cheaper"}})
-	add("station", "Hotel dekat stasiun", map[string]any{"type": "near_station", "payload": map[string]any{}})
+	add("cheaper", st.t("Cari opsi lebih hemat", "Find a cheaper option"), map[string]any{"type": "tier_shift", "payload": map[string]any{"direction": "cheaper"}})
+	add("station", nearLabel(st), map[string]any{"type": "near_station", "payload": map[string]any{}})
 	if len(out) > 6 {
 		out = out[:6]
 	}
@@ -689,4 +691,13 @@ func stayCardsFromPackages(pkgs []domain.Package) []StayCard {
 		}
 	}
 	return out
+}
+
+// nearLabel is the "closer hotel" chip: near a station in Japan, within
+// walking distance of the Haram in Makkah and Madinah.
+func nearLabel(st *runState) string {
+	if reference.Market() == reference.MarketSaudi {
+		return st.t("Hotel lebih dekat ke Haram", "Closer to the Haram")
+	}
+	return st.t("Hotel dekat stasiun", "Hotel near a station")
 }

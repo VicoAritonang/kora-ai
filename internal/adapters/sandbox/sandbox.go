@@ -1,5 +1,7 @@
 // Package sandbox is a deterministic stand-in for the flight and stay
 // suppliers, used until Duffel and LiteAPI credentials exist (Fase 0 spike).
+// It serves both markets: Indonesia → Japan (this file) and any origin
+// airport → Saudi Arabia (saudi.go).
 // Every offer carries supplier "sandbox" and the UI labels it "data simulasi,
 // bukan harga nyata". Prices follow plausible route, season and hotel-tier
 // shapes so the package builder, invariants and UI can be exercised end to
@@ -15,16 +17,15 @@ import (
 	"strings"
 	"time"
 
-
 	"github.com/koraai/koraai/internal/domain"
 	"github.com/koraai/koraai/internal/platform"
 	"github.com/koraai/koraai/internal/ports"
 )
 
 var (
-	wib = time.FixedZone("WIB", 7*3600)
+	wib  = time.FixedZone("WIB", 7*3600)
 	wita = time.FixedZone("WITA", 8*3600)
-	jst = time.FixedZone("JST", 9*3600)
+	jst  = time.FixedZone("JST", 9*3600)
 )
 
 // Suppliers implements FlightSupplier and StaySupplier.
@@ -125,6 +126,9 @@ func (s *Suppliers) Search(ctx context.Context, q ports.FlightQuery) ([]domain.F
 	}
 	if q.DepartDate.Before(today.AddDays(1)) || !q.ReturnDate.After(q.DepartDate) {
 		return nil, fmt.Errorf("%w: dates", ports.ErrInvalidQuery)
+	}
+	if isSaudi(q.Destination) {
+		return s.searchSaudi(q, now)
 	}
 	org, ok1 := originAirports[q.Origin]
 	dst, ok2 := destAirports[q.Destination]
@@ -303,6 +307,9 @@ func (s *Suppliers) SearchStays(ctx context.Context, q ports.StayQuery) ([]domai
 	if q.CheckIn.Before(domain.DateOf(now)) {
 		return nil, fmt.Errorf("%w: check-in in the past", ports.ErrInvalidQuery)
 	}
+	if isSaudi(q.City) {
+		return s.searchSaudiStays(q, now, nights)
+	}
 	list, ok := hotels[strings.ToUpper(q.City)]
 	if !ok {
 		return nil, fmt.Errorf("%w: city %s", ports.ErrInvalidQuery, q.City)
@@ -336,7 +343,7 @@ func (s *Suppliers) SearchStays(ctx context.Context, q ports.StayQuery) ([]domai
 			DistanceToStationM: &d,
 			RefundableNote:     "Kebijakan pembatalan mengikuti penjual",
 			FetchedAt:          now, ExpiresAt: now.Add(s.StayTTL),
-			Raw:                []byte(fmt.Sprintf(`{"sandbox":true,"ref":%q}`, ref)),
+			Raw: []byte(fmt.Sprintf(`{"sandbox":true,"ref":%q}`, ref)),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].PriceTotal.Amount < out[j].PriceTotal.Amount })

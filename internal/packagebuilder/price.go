@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/koraai/koraai/internal/domain"
+	"github.com/koraai/koraai/internal/locale"
 )
 
 // price builds one complete package for a combination (steps 2–4, 7).
@@ -22,7 +23,7 @@ func (b *builder) price(tier domain.Tier, c combo) (domain.Package, error) {
 		ID:             b.newID(),
 		Tier:           tier,
 		Status:         domain.PackageProposed,
-		Title:          fmt.Sprintf("%s %d malam — %s", b.destLabel(), nights, tier.Label()),
+		Title:          b.t(fmt.Sprintf("%s %d malam — %s", b.destLabel(), nights, tier.Label()), fmt.Sprintf("%s, %d nights — %s", b.destLabel(), nights, tier.LabelIn("en"))),
 		BudgetIDR:      req.BudgetIDR,
 		BuilderVersion: b.in.Policy.Version,
 		Assumptions:    append([]domain.Assumption{}, req.Assumptions...),
@@ -53,20 +54,20 @@ func (b *builder) price(tier domain.Tier, c combo) (domain.Package, error) {
 	if c.f.est != nil {
 		p.Assumptions = append(p.Assumptions, domain.Assumption{
 			Slot: "flight_price", Value: "estimate",
-			Reason: "Harga live penerbangan belum tersedia untuk tanggal ini; dipakai estimasi dari Indeks Biaya Destinasi.",
+			Reason: b.t("Harga live penerbangan belum tersedia untuk tanggal ini; dipakai estimasi dari Indeks Biaya Destinasi.", "Live flight prices are not available for these dates yet; an estimate from the Destination Cost Index is used."),
 			Source: "price_index",
 		})
 	}
 	if c.s.est != nil {
 		p.Assumptions = append(p.Assumptions, domain.Assumption{
 			Slot: "stay_price", Value: "estimate",
-			Reason: "Harga live penginapan belum tersedia; dipakai median per malam dari Indeks Biaya Destinasi.",
+			Reason: b.t("Harga live penginapan belum tersedia; dipakai median per malam dari Indeks Biaya Destinasi.", "Live hotel prices are not available; the median nightly rate from the Destination Cost Index is used."),
 			Source: "price_index",
 		})
 	}
 	if req.Pax.Children > 0 && c.f.est != nil {
 		p.Assumptions = append(p.Assumptions, domain.Assumption{
-			Slot: "child_fare", Value: "adult", Reason: "Tarif anak diestimasi sama dengan dewasa.", Source: "default",
+			Slot: "child_fare", Value: "adult", Reason: b.t("Tarif anak diestimasi sama dengan dewasa.", "Child fares are estimated at the adult fare."), Source: "default",
 		})
 	}
 	if n := b.in.Norms.Visa; n != nil {
@@ -79,14 +80,22 @@ func (b *builder) price(tier domain.Tier, c combo) (domain.Package, error) {
 	lastDay := nights
 	if n := b.in.Norms.AirportTransfer; n != nil {
 		d0, dN := 0, lastDay
-		if it, ok := b.normItem(*n, 1, &d0, domain.CatLocalTransport, n.Label+" (kedatangan)"); ok {
+		if it, ok := b.normItem(*n, 1, &d0, domain.CatLocalTransport, n.Label+b.t(" (kedatangan)", " (arrival)")); ok {
 			add(it)
 		}
-		if it, ok := b.normItem(*n, 1, &dN, domain.CatLocalTransport, n.Label+" (kepulangan)"); ok {
+		if it, ok := b.normItem(*n, 1, &dN, domain.CatLocalTransport, n.Label+b.t(" (kepulangan)", " (departure)")); ok {
 			add(it)
 		}
 	} else {
 		b.gap("airport_transfer")
+	}
+	if n := b.in.Norms.Intercity; n != nil && nights > 1 {
+		// Makkah first, then Madinah: the move happens on the day the larger
+		// half ends (reference.UmrahSplit).
+		dSwitch := (nights + 1) / 2
+		if it, ok := b.normItem(*n, 1, &dSwitch, domain.CatLocalTransport, n.Label); ok {
+			add(it)
+		}
 	}
 
 	// --- Daily costs (step 3).
@@ -112,7 +121,7 @@ func (b *builder) price(tier domain.Tier, c combo) (domain.Package, error) {
 				meals = departureMeals(c.f.depHour)
 			}
 			if meals > 0 {
-				if it, ok := b.normItem(meal, int64(meals), &di, domain.CatMeal, fmt.Sprintf("Makan (%d kali)", meals)); ok {
+				if it, ok := b.normItem(meal, int64(meals), &di, domain.CatMeal, b.t(fmt.Sprintf("Makan (%d kali)", meals), fmt.Sprintf("Meals (%d)", meals))); ok {
 					it.Quantity = meals
 					add(it)
 				}
@@ -135,7 +144,7 @@ func (b *builder) price(tier domain.Tier, c combo) (domain.Package, error) {
 	if excluded > 0 {
 		p.Assumptions = append(p.Assumptions, domain.Assumption{
 			Slot: "activities", Value: excluded,
-			Reason: fmt.Sprintf("%d atraksi berbayar di atas batas tingkat %s tidak dimasukkan.", excluded, tier.Label()),
+			Reason: b.t(fmt.Sprintf("%d atraksi berbayar di atas batas tingkat %s tidak dimasukkan.", excluded, tier.Label()), fmt.Sprintf("%d paid attractions above the %s tier limit were left out.", excluded, tier.LabelIn("en"))),
 			Source: "policy",
 		})
 	}
@@ -206,7 +215,7 @@ func (b *builder) flightItem(f flightOpt) domain.PackageItem {
 		id := o.ID
 		return domain.PackageItem{
 			Category: domain.CatFlight, Quantity: 1,
-			Title:      fmt.Sprintf("%s → %s, pulang-pergi (%s)", firstFrom(o.Outbound), lastTo(o.Outbound), strings.Join(o.Carriers(), ", ")),
+			Title:      b.t(fmt.Sprintf("%s → %s, pulang-pergi (%s)", firstFrom(o.Outbound), lastTo(o.Outbound), strings.Join(o.Carriers(), ", ")), fmt.Sprintf("%s → %s%s, return (%s)", firstFrom(o.Outbound), lastTo(o.Outbound), openJaw(o), strings.Join(o.Carriers(), ", "))),
 			UnitAmount: o.Price.Amount, Currency: o.Price.Currency, AmountIDR: o.PriceIDR, FX: o.FX,
 			PriceKind: domain.PriceLive, OfferID: &id, SourceLabel: supplierLabel(o.Supplier),
 			PricedAt: o.FetchedAt, ExpiresAt: &exp,
@@ -223,10 +232,10 @@ func (b *builder) flightItem(f flightOpt) domain.PackageItem {
 	pcID := e.PriceCacheID
 	return domain.PackageItem{
 		Category: domain.CatFlight, Quantity: req.Pax.Total(),
-		Title:      fmt.Sprintf("Penerbangan %s → %s pulang-pergi (estimasi)", req.Origin.Label, b.destLabel()),
+		Title:      b.t(fmt.Sprintf("Penerbangan %s → %s pulang-pergi (estimasi)", req.Origin.Label, b.destLabel()), fmt.Sprintf("Return flight %s → %s (estimate)", req.Origin.Label, b.destLabel())),
 		UnitAmount: e.MedianIDR, Currency: "IDR", AmountIDR: f.priceIDR, FX: domain.Identity("IDR", domain.DateOf(e.RefreshedAt)),
 		PriceKind: domain.PriceEstimate, PriceCacheID: &pcID,
-		SourceLabel: fmt.Sprintf("Indeks Biaya Destinasi — median %s (%d sampel)", monthLabel(e.Month), e.SampleCount),
+		SourceLabel: b.t(fmt.Sprintf("Indeks Biaya Destinasi — median %s (%d sampel)", b.monthLabel(e.Month), e.SampleCount), fmt.Sprintf("Destination Cost Index — median %s (%d samples)", b.monthLabel(e.Month), e.SampleCount)),
 		PricedAt:    e.RefreshedAt,
 		Details: map[string]any{
 			"depart_date": req.DepartDate.String(), "arrival_date": f.arrival.String(),
@@ -244,7 +253,7 @@ func (b *builder) stayItem(s stayOpt) domain.PackageItem {
 		id := o.ID
 		return domain.PackageItem{
 			Category: domain.CatStay, Quantity: 1,
-			Title:      fmt.Sprintf("%s, %s (%d malam)", o.Name, o.Area, o.Nights()),
+			Title:      b.t(fmt.Sprintf("%s, %s (%d malam)", o.Name, o.Area, o.Nights()), stayTitleEN(o)),
 			UnitAmount: o.PriceTotal.Amount, Currency: o.PriceTotal.Currency, AmountIDR: o.PriceIDR, FX: o.FX,
 			PriceKind: domain.PriceLive, OfferID: &id, SourceLabel: supplierLabel(o.Supplier),
 			PricedAt: o.FetchedAt, ExpiresAt: &exp,
@@ -260,10 +269,10 @@ func (b *builder) stayItem(s stayOpt) domain.PackageItem {
 	pcID := e.PriceCacheID
 	return domain.PackageItem{
 		Category: domain.CatStay, Quantity: s.nights() * s.rooms,
-		Title:      fmt.Sprintf("Penginapan tingkat %s (%d malam, %d kamar, estimasi)", s.estTier.Label(), s.nights(), s.rooms),
+		Title:      b.t(fmt.Sprintf("Penginapan tingkat %s (%d malam, %d kamar, estimasi)", s.estTier.Label(), s.nights(), s.rooms), fmt.Sprintf("%s-tier hotel (%d nights, %d rooms, estimate)", s.estTier.LabelIn("en"), s.nights(), s.rooms)),
 		UnitAmount: e.MedianIDR, Currency: "IDR", AmountIDR: s.priceIDR, FX: domain.Identity("IDR", domain.DateOf(e.RefreshedAt)),
 		PriceKind: domain.PriceEstimate, PriceCacheID: &pcID,
-		SourceLabel: fmt.Sprintf("Indeks Biaya Destinasi — median per malam %s", monthLabel(e.Month)),
+		SourceLabel: b.t(fmt.Sprintf("Indeks Biaya Destinasi — median per malam %s", b.monthLabel(e.Month)), fmt.Sprintf("Destination Cost Index — median nightly rate %s", b.monthLabel(e.Month))),
 		PricedAt:    e.RefreshedAt,
 		Details: map[string]any{
 			"check_in": s.checkIn.String(), "check_out": s.checkOut.String(), "nights": s.nights(),
@@ -333,11 +342,11 @@ func (b *builder) days(c combo, nights int) []domain.PackageDay {
 		if d.Title == "" {
 			switch i {
 			case 0:
-				d.Title = "Tiba di " + b.destLabel()
+				d.Title = b.t("Tiba di "+b.destLabel(), "Arrive in "+b.destLabel())
 			case nights:
-				d.Title = "Hari kepulangan"
+				d.Title = b.t("Hari kepulangan", "Departure day")
 			default:
-				d.Title = fmt.Sprintf("Hari %d — eksplorasi bebas", i+1)
+				d.Title = b.t(fmt.Sprintf("Hari %d — eksplorasi bebas", i+1), fmt.Sprintf("Day %d — free time", i+1))
 			}
 		}
 		out[i] = d
@@ -456,17 +465,35 @@ func supplierLabel(s string) string {
 	case "viator":
 		return "Viator"
 	case "sandbox":
-		return "Sandbox (data simulasi, bukan harga nyata)"
+		return "Sandbox (simulated data, not real prices)"
 	}
 	return s
 }
 
-var bulan = []string{"", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"}
-
-func monthLabel(d domain.Date) string {
+func (b *builder) monthLabel(d domain.Date) string {
 	if d.IsZero() {
 		return ""
 	}
-	return fmt.Sprintf("%s %d", bulan[d.Month], d.Year)
+	return fmt.Sprintf("%s %d", locale.Month(b.lang(), int(d.Month)), d.Year)
 }
 
+func (b *builder) lang() string { return locale.Norm(b.in.Lang) }
+
+// t picks the Indonesian or English text for the builder's language.
+func (b *builder) t(id, en string) string { return locale.Pick(b.lang(), id, en) }
+
+// openJaw notes a return from another airport (Umrah: into Jeddah, home
+// from Madinah).
+func openJaw(o *domain.FlightOffer) string {
+	if len(o.Inbound) == 0 || len(o.Outbound) == 0 || o.Inbound[0].From == lastTo(o.Outbound) {
+		return ""
+	}
+	return ", home from " + o.Inbound[0].From
+}
+
+func stayTitleEN(o *domain.StayOffer) string {
+	if strings.Contains(o.Name, "nights)") {
+		return o.Name // combined stays already carry the split
+	}
+	return fmt.Sprintf("%s, %s (%d nights)", o.Name, o.Area, o.Nights())
+}

@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/koraai/koraai/internal/domain"
+	"github.com/koraai/koraai/internal/locale"
 	"github.com/koraai/koraai/internal/reference"
 	"github.com/koraai/koraai/internal/session"
 	"github.com/koraai/koraai/internal/store/postgres"
@@ -46,7 +47,7 @@ type actionPhrases struct {
 
 var phrases = map[string]actionPhrases{
 	"id": {
-		nights: "%d malam", adults: "%d dewasa", children: "%d anak", budget: "budget Rp %d", destination: "tujuan %s",
+		nights: "%d malam", adults: "%d dewasa", children: "%d anak", budget: "budget %s", destination: "tujuan %s",
 		change:         "Ubah rencana: %s. Tolong susun ulang paketnya.",
 		shift:          "Geser tanggal: tiba di tujuan %s. Tolong susun ulang paketnya.",
 		area:           "Saya mau menginap di area %s. Tolong cari penginapan di sana dan susun ulang paketnya.",
@@ -57,7 +58,7 @@ var phrases = map[string]actionPhrases{
 		cheaper:        "Tolong carikan opsi yang lebih hemat.",
 	},
 	"en": {
-		nights: "%d nights", adults: "%d adults", children: "%d children", budget: "budget IDR %d", destination: "destination %s",
+		nights: "%d nights", adults: "%d adults", children: "%d children", budget: "budget %s", destination: "destination %s",
 		change:         "Change the plan: %s. Please rebuild the packages.",
 		shift:          "Shift the dates: arrive at the destination on %s. Please rebuild the packages.",
 		area:           "I'd like to stay in the %s area. Please find a stay there and rebuild the packages.",
@@ -69,12 +70,23 @@ var phrases = map[string]actionPhrases{
 	},
 }
 
-// phrasesFor returns the wording for a profile locale (Indonesian by default).
-func phrasesFor(locale string) actionPhrases {
-	if p, ok := phrases[locale]; ok {
-		return p
+// phrasesFor returns the wording for a profile locale (the market default
+// otherwise). In the Saudi market "near station" means near the Haram.
+func phrasesFor(lang string) actionPhrases {
+	p, ok := phrases[lang]
+	if !ok {
+		p = phrases[locale.Default()]
 	}
-	return phrases["id"]
+	if reference.Market() == reference.MarketSaudi {
+		if lang == "id" {
+			p.station = "Tolong pilihkan hotel yang lebih dekat ke Masjidil Haram / Masjid Nabawi (jalan kaki) dan susun ulang paketnya."
+			p.stationRequest = "Hotel dalam jarak jalan kaki ke Haram"
+		} else {
+			p.station = "Please choose hotels within walking distance of the Haram / Masjid an-Nabawi and rebuild the packages."
+			p.stationRequest = "Hotel within walking distance of the Haram"
+		}
+	}
+	return p
 }
 
 // PostAction applies a structured action and starts a run.
@@ -107,7 +119,7 @@ func (s *Service) PostAction(ctx context.Context, user postgres.User, convID uui
 		}
 		if n, ok := num(p["budget_idr"]); ok && n > 0 {
 			patch.Budget = &domain.Money{Amount: int64(n), Currency: "IDR"}
-			parts = append(parts, fmt.Sprintf(say.budget, n))
+			parts = append(parts, fmt.Sprintf(say.budget, locale.Money(int64(n))))
 		}
 		if d, ok := p["destination"].(string); ok {
 			pl, ok := reference.Destination(d)

@@ -158,7 +158,7 @@ Fakta yang terikat tahun (jadwal festival) ditulis beserta tahunnya di dokumen s
 | Memori: tidak ada penghapusan scope atau fakta (roadmap butir 5) | Hak hapus pengguna (UU PDP) tidak bisa dipenuhi | Memori baru diaktifkan setelah fitur ini ada | Penghapusan scope |
 | Penyimpanan SQLite satu berkas | Memori tidak bisa ditulis dari banyak instance `api` | Memori dijalankan sebagai satu layanan `openpersona serve` | Backend Postgres (roadmap butir 5) |
 | Server HTTP tanpa autentikasi | Tidak boleh terbuka ke publik | Hanya di jaringan internal | Token layanan |
-| Module path `github.com/openpersona/openpersona` berbeda dari lokasi repo | `go get` langsung gagal | Direktif `replace` di `go.mod` | Samakan path atau pasang vanity import |
+| ~~Module path `github.com/openpersona/openpersona` berbeda dari lokasi repo~~ | — | Selesai: vanity import `go.vicoworks.com/open-persona` (v0.1.1) | — |
 | Belum ada berkas lisensi | — | Milik sendiri; tidak menghambat | Tambahkan lisensi sebelum dipublikasikan luas |
 
 ## 5. Loop agen

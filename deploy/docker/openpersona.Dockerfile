@@ -2,10 +2,9 @@
 # Memory stays disabled for real users until OpenPersona supports scope
 # deletion (TECHNICAL_SPEC §5).
 FROM golang:1.27-alpine AS build
-RUN apk add --no-cache git
-ARG COMMIT=00c329503be8
-RUN git clone -q https://github.com/VicoAritonang/open-persona /src && cd /src && git checkout -q ${COMMIT} && \
-    CGO_ENABLED=0 go build -o /out/openpersona ./cmd/openpersona
+# Same version as go.mod.
+ARG VERSION=v0.1.1
+RUN CGO_ENABLED=0 GOBIN=/out go install go.vicoworks.com/open-persona/cmd/openpersona@${VERSION}
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/openpersona /openpersona

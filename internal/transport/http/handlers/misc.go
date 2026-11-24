@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/koraai/koraai/internal/account"
+	"github.com/koraai/koraai/internal/locale"
 	"github.com/koraai/koraai/internal/ports"
 	"github.com/koraai/koraai/internal/reference"
 	"github.com/koraai/koraai/internal/reminder"
@@ -143,9 +144,14 @@ func (a *API) Meta(w http.ResponseWriter, _ *http.Request) {
 		"origins": reference.Origins, "destinations": reference.Destinations,
 		"limits": map[string]any{"message_max_chars": 4000, "nights_max": 60, "pax_max": 9,
 			"runs_per_day_guest": a.Cfg.Quota.GuestRunsPerDay, "runs_per_day_user": a.Cfg.Quota.UserRunsPerDay},
-		"currencies": []string{"IDR", "USD", "JPY", "SGD", "MYR", "EUR"},
-		"suppliers":  map[string]string{"flights": a.Cfg.Suppliers.FlightProvider, "stays": a.Cfg.Suppliers.StayProvider},
-		"sandbox":    a.Cfg.Suppliers.FlightProvider == "sandbox" || a.Cfg.Suppliers.StayProvider == "sandbox",
+		"currencies": []string{"USD", "SAR", "IDR", "EUR", "GBP", "MYR", "SGD", "AED", "JPY"},
+		// The web client shows every IDR amount in display.currency at this
+		// fixed rate, the same one the narrator and verifier use.
+		"market":    a.Cfg.Market.ID,
+		"display":   locale.Current(),
+		"language":  a.Cfg.Market.Language,
+		"suppliers": map[string]string{"flights": a.Cfg.Suppliers.FlightProvider, "stays": a.Cfg.Suppliers.StayProvider},
+		"sandbox":   a.Cfg.Suppliers.FlightProvider == "sandbox" || a.Cfg.Suppliers.StayProvider == "sandbox",
 	})
 }
 

@@ -39,7 +39,7 @@ func TestSuggestions_FromAlternatives(t *testing.T) {
 	p := pkg(domain.TierHemat, domain.FeasibilityOverBudget, 30, 3, 20)
 	p.Alternatives = []domain.Alternative{{Kind: "fewer_nights", Label: "Kurangi jadi 4 malam", Value: 4}, {Kind: "cheaper_area", Label: "Area Tennoji", Value: "Tennoji"}}
 	n := 6
-	s := suggestions([]domain.Package{p}, "hemat", domain.TripState{Nights: &n})
+	s := suggestions(&runState{state: domain.TripState{Nights: &n}}, []domain.Package{p}, "hemat")
 	if len(s) < 3 || s[0].Action["type"] != "set_slot" || s[1].Action["type"] != "prefer_area" {
 		t.Fatalf("%+v", s)
 	}

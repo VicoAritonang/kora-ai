@@ -12,9 +12,11 @@ import (
 	"os"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 
-	"github.com/openpersona/openpersona/persona"
+	"go.vicoworks.com/open-persona/llm"
+	"go.vicoworks.com/open-persona/persona"
 
 	"github.com/koraai/koraai/internal/platform"
 	"github.com/koraai/koraai/internal/ports"
@@ -25,30 +27,54 @@ type Persona struct {
 	p        *persona.Persona
 	version  string
 	defUnits int
+	embedErr error
 }
 
-// Open loads a pack read-only. The version is a short hash of the file, so
-// every knowledge reference carries the pack it came from (AI_SYSTEM_DESIGN
-// §4.2 "Rujukan").
+// Open loads a pack read-only. The version is the pack's id@version from
+// its spec (e.g. "kora@1.0.0"), or a short hash of the file for packs
+// trained before versions existed, so every knowledge reference carries the
+// pack it came from (AI_SYSTEM_DESIGN §4.2 "Rujukan").
+//
+// A pack trained with embeddings gets a query embedder for the same model,
+// keyed from the environment (OPENAI_API_KEY for openai:*). Without the key
+// retrieval stays lexical + graph; see Semantic.
 func Open(path string, unitsPerQuery int) (*Persona, error) {
-	f, err := os.Open(path)
+	p, err := persona.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("persona pack: %w", err)
 	}
+	version := p.Spec.ID + "@" + p.Spec.Version
+	if p.Spec.Version == "" {
+		if version, err = fileVersion(path); err != nil {
+			p.Close()
+			return nil, err
+		}
+	}
+	out := &Persona{p: p, version: version, defUnits: unitsPerQuery}
+	if out.defUnits <= 0 {
+		out.defUnits = 4
+	}
+	if p.EmbedModel != "" {
+		if e, err := llm.New(p.EmbedModel); err == nil {
+			p.Embedder = e
+		} else {
+			out.embedErr = err
+		}
+	}
+	return out, nil
+}
+
+func fileVersion(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", fmt.Errorf("persona pack: %w", err)
+	}
+	defer f.Close()
 	h := sha256.New()
-	_, err = io.Copy(h, f)
-	f.Close()
-	if err != nil {
-		return nil, err
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
 	}
-	p, err := persona.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	if unitsPerQuery <= 0 {
-		unitsPerQuery = 4
-	}
-	return &Persona{p: p, version: "pack-" + hex.EncodeToString(h.Sum(nil))[:12], defUnits: unitsPerQuery}, nil
+	return "pack-" + hex.EncodeToString(h.Sum(nil))[:12], nil
 }
 
 // Close releases the pack.
@@ -57,16 +83,33 @@ func (p *Persona) Close() error { return p.p.Close() }
 // Core is the identity block for the stable prompt prefix.
 func (p *Persona) Core() string { return p.p.Core }
 
-// Version is the pack hash.
+// Version is the pack's id@version (or file hash for unversioned packs).
 func (p *Persona) Version() string { return p.version }
 
 // Name is the persona's name from its spec.
 func (p *Persona) Name() string { return p.p.Spec.Name }
 
-// Retrieve runs the queries in parallel (no LLM, milliseconds each), merges
-// units by node id, keeps the best score, and trims to the token budget. A
-// query whose results came only from the entity-graph channel, or none at
-// all, is reported as a gap: the pack does not really know.
+// Semantic reports the embedding model used for query embeddings, or why
+// semantic retrieval is off ("" and nil when the pack has no vectors).
+func (p *Persona) Semantic() (model string, err error) {
+	if p.p.Embedder == nil {
+		return "", p.embedErr
+	}
+	return p.p.EmbedModel, nil
+}
+
+// lexical reports whether a retrieval channel matched the query's words
+// (the whole query or one of its sentences). Vector and entity-graph
+// channels always return their nearest neighbours, so they alone are no
+// evidence that the pack covers the query.
+func lexical(channel string) bool {
+	return channel == "units" || (strings.HasPrefix(channel, "facet") && !strings.HasSuffix(channel, "-vector"))
+}
+
+// Retrieve runs the queries in parallel (no LLM; one embedding call per
+// query when the pack has vectors), merges units by node id, keeps the best
+// score, and trims to the token budget. A query with no lexical match is
+// reported as a gap: the pack does not really know.
 func (p *Persona) Retrieve(ctx context.Context, queries []ports.KnowledgeQuery, budgetTokens int) (ports.KnowledgePack, error) {
 	type result struct {
 		q     ports.KnowledgeQuery
@@ -97,7 +140,7 @@ func (p *Persona) Retrieve(ctx context.Context, queries []ports.KnowledgeQuery, 
 			res := result{q: q, gap: true}
 			for _, it := range k.Units {
 				for _, ch := range it.Channels {
-					if ch == "units" {
+					if lexical(ch) {
 						res.gap = false
 					}
 				}

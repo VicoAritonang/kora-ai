@@ -1,0 +1,112 @@
+{
+ "destination_code": "UMR",
+ "status": "draft_unverified",
+ "source_label": "DRAFT Rihla (not yet verified by a curator) — compiled 16 Nov 2026",
+ "verified_at": "2026-11-16",
+ "note": "Draft values so the Saudi market runs end to end in the sandbox. A curator must verify every row and replace source_label/verified_at before real use.",
+ "norms": [
+  {
+   "key": "meal.hemat",
+   "category": "meal",
+   "tier": "hemat",
+   "label": "Simple meal (Pakistani/Indian/Indonesian canteen, shawarma, food court)",
+   "unit": "per_meal",
+   "amount": 2200,
+   "currency": "SAR",
+   "child_factor": 0.6
+  },
+  {
+   "key": "meal.sedang",
+   "category": "meal",
+   "tier": "sedang",
+   "label": "Restaurant meal (Arabic mandi/kabsa, hotel-area restaurant)",
+   "unit": "per_meal",
+   "amount": 5000,
+   "currency": "SAR",
+   "child_factor": 0.6
+  },
+  {
+   "key": "meal.nyaman",
+   "category": "meal",
+   "tier": "nyaman",
+   "label": "Hotel buffet or fine dining",
+   "unit": "per_meal",
+   "amount": 14000,
+   "currency": "SAR",
+   "child_factor": 0.6
+  },
+  {
+   "key": "local.hemat",
+   "category": "local_transport_daily",
+   "tier": "hemat",
+   "label": "Daily local transport (walking, hotel shuttle, public bus)",
+   "unit": "per_day",
+   "amount": 1200,
+   "currency": "SAR",
+   "child_factor": 0.5
+  },
+  {
+   "key": "local.sedang",
+   "category": "local_transport_daily",
+   "tier": "sedang",
+   "label": "Daily local transport (taxi or ride-hailing a few times)",
+   "unit": "per_day",
+   "amount": 4500,
+   "currency": "SAR",
+   "child_factor": 0.5
+  },
+  {
+   "key": "local.nyaman",
+   "category": "local_transport_daily",
+   "tier": "nyaman",
+   "label": "Daily local transport (private car with driver, part-day)",
+   "unit": "per_day",
+   "amount": 16000,
+   "currency": "SAR",
+   "child_factor": 0.5
+  },
+  {
+   "key": "link.jed-makkah",
+   "category": "transport_link",
+   "label": "Jeddah Airport → Makkah hotel (Haramain train + taxi)",
+   "unit": "per_ride",
+   "amount": 9500,
+   "currency": "SAR",
+   "child_factor": 0.5,
+   "details": {
+    "from": "JED",
+    "to": "Makkah",
+    "minutes": 100,
+    "airport_transfer": true
+   }
+  },
+  {
+   "key": "link.makkah-madinah",
+   "category": "transport_link",
+   "label": "Makkah → Madinah by Haramain high-speed train (economy)",
+   "unit": "per_ride",
+   "amount": 16500,
+   "currency": "SAR",
+   "child_factor": 0.5,
+   "details": {
+    "from": "Makkah",
+    "to": "Madinah",
+    "minutes": 140,
+    "intercity": true
+   }
+  },
+  {
+   "key": "visa.evisa",
+   "category": "visa",
+   "label": "Saudi visa allowing Umrah (tourist eVisa or Umrah visa, incl. mandatory health insurance)",
+   "unit": "per_person",
+   "amount": 53500,
+   "currency": "SAR",
+   "child_factor": 1,
+   "details": {
+    "requires": "passport valid 6+ months; eligibility and fee depend on nationality",
+    "check_official": "https://visa.mofa.gov.sa"
+   }
+  }
+ ]
+}

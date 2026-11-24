@@ -8,6 +8,7 @@ import (
 
 	"github.com/koraai/koraai/internal/agent"
 	"github.com/koraai/koraai/internal/domain"
+	"github.com/koraai/koraai/internal/locale"
 	"github.com/koraai/koraai/internal/ports"
 	"github.com/koraai/koraai/internal/priceindex"
 	"github.com/koraai/koraai/internal/store/postgres"
@@ -55,8 +56,9 @@ type runState struct {
 	dests       []priceindex.DestinationEstimate
 	plannerNote string
 
-	clarification string
-	unsupported   string
+	clarification  string
+	clarifyMissing []string // slots the clarifying question asks for
+	unsupported    string
 
 	mu    sync.Mutex
 	flags []string
@@ -69,11 +71,13 @@ type runState struct {
 }
 
 func (s *runState) lang() string {
-	if s.route.Language == "en" {
-		return "en"
-	}
-	return "id"
+	// Indonesian and English are supported; anything else gets the market
+	// default (English for the Saudi market).
+	return locale.Norm(s.route.Language)
 }
+
+// t picks the Indonesian or English text for the run's language.
+func (s *runState) t(id, en string) string { return locale.Pick(s.lang(), id, en) }
 
 func (s *runState) flag(f string) {
 	s.mu.Lock()

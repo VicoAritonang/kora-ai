@@ -16,14 +16,14 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 
 FROM gcr.io/distroless/static-debian12:nonroot AS base
 WORKDIR /app
-# Read-only runtime artifacts: persona pack, guardrails policy and catalog,
+# Read-only runtime artifacts: the persona packs of both markets (MARKET
+# picks one: rihla for saudi, kora for japan), guardrails policy and catalog,
 # curated norm files (for `worker import-norms`), golden set.
-COPY persona/packs ./persona/packs
+COPY persona/*.persona ./persona/
 COPY guardrails ./guardrails
 COPY data ./data
 COPY eval/golden ./eval/golden
-ENV PERSONA_PACK=/app/persona/packs/kora.persona \
-    GUARDRAILS_POLICY=/app/guardrails/policy.yaml \
+ENV GUARDRAILS_POLICY=/app/guardrails/policy.yaml \
     GUARDRAILS_TOOLS=/app/guardrails/tools.yaml
 USER nonroot
 

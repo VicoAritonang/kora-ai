@@ -6,6 +6,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"github.com/koraai/koraai/internal/locale"
 	"sync"
 	"time"
 
@@ -33,7 +34,7 @@ type ToolResult struct {
 	ArtifactID uuid.UUID `json:"artifact_id,omitzero"`
 	Retryable  bool      `json:"retryable,omitempty"`
 	CacheHit   bool      `json:"cache_hit,omitempty"`
-	Origin     string    `json:"origin,omitempty"` // tool | web
+	Origin     string    `json:"origin,omitempty"`  // tool | web
 	Summary    string    `json:"summary,omitempty"` // public, user-facing
 }
 
@@ -67,9 +68,11 @@ type RunContext struct {
 
 	RunID          uuid.UUID
 	ConversationID uuid.UUID
-	UserID         uuid.UUID
-	Request        domain.TripRequest
-	Now            func() time.Time
+	// Lang is the traveller's language ("id" or "en") for labels and notices.
+	Lang    string
+	UserID  uuid.UUID
+	Request domain.TripRequest
+	Now     func() time.Time
 
 	Flights    map[uuid.UUID]domain.FlightOffer
 	Stays      map[uuid.UUID]domain.StayOffer
@@ -90,7 +93,7 @@ type RunContext struct {
 	// Presentation is the planner's instruction for the web canvas
 	// (present_to_user): which view to show and which tier to recommend.
 	Presentation *Presentation
-	Preview   *packagebuilder.Output
+	Preview      *packagebuilder.Output
 
 	Count   Counters
 	Notices []Notice
@@ -134,6 +137,16 @@ func NewRunContext(runID, convID, userID uuid.UUID, req domain.TripRequest, now 
 		Activities: map[uuid.UUID]domain.ActivityOffer{}, StayEstimates: map[domain.Tier]domain.Estimate{},
 		FX: domain.FXTable{},
 	}
+}
+
+// T picks the Indonesian or English text for the run's language (the
+// market default when rc is nil).
+func (rc *RunContext) T(id, en string) string {
+	lang := ""
+	if rc != nil {
+		lang = rc.Lang
+	}
+	return locale.Pick(lang, id, en)
 }
 
 // Lock guards RunContext fields when tools run in parallel.

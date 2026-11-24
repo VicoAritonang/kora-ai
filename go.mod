@@ -6,13 +6,13 @@ require (
 	github.com/coder/websocket v1.8.15
 	github.com/go-chi/chi/v5 v5.2.3
 	github.com/google/uuid v1.6.0
-	github.com/jackc/pgx/v5 v5.11.0
-	github.com/openpersona/openpersona v0.0.0
+	github.com/jackc/pgx/v5 v5.13.0
 	github.com/redis/go-redis/v9 v9.14.0
 	github.com/riverqueue/river v0.51.2
 	github.com/riverqueue/river/riverdriver/riverpgxv5 v0.51.2
 	go.vicoworks.com/agent-reliability-lab/sdk/go v0.4.1
 	go.vicoworks.com/guard-rails-engine v0.0.0
+	go.vicoworks.com/open-persona v0.1.1
 	golang.org/x/text v0.43.0
 	gopkg.in/yaml.v3 v3.0.1
 )
@@ -61,6 +61,7 @@ require (
 	go.opentelemetry.io/otel/trace v1.46.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
 	go.yaml.in/yaml/v4 v4.0.0-rc.2 // indirect
+	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.60.0 // indirect
 	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/sys v0.49.0 // indirect
@@ -73,11 +74,6 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.62.0 // indirect
 )
-
-// OpenPersona declares github.com/openpersona/openpersona but lives at
-// github.com/VicoAritonang/open-persona (see TECH_STACK.md §4). Pinned to a
-// commit; bump only after the golden set passes.
-replace github.com/openpersona/openpersona => github.com/VicoAritonang/open-persona v0.0.0-20261114034608-00c329503be8
 
 // The go.vicoworks.com vanity host does not serve go-get metadata yet, so the
 // module is fetched from its GitHub repository. Pinned to a commit.

@@ -1,0 +1,454 @@
+{
+ "destination_code": "MED",
+ "status": "draft_unverified",
+ "source_label": "DRAFT Rihla (not yet verified by a curator) — compiled 16 Nov 2026",
+ "verified_at": "2026-11-16",
+ "note": "Draft values so the Saudi market runs end to end in the sandbox. A curator must verify every row and replace source_label/verified_at before real use.",
+ "norms": [
+  {
+   "key": "meal.hemat",
+   "category": "meal",
+   "tier": "hemat",
+   "label": "Simple meal (Pakistani/Indian/Indonesian canteen, shawarma, food court)",
+   "unit": "per_meal",
+   "amount": 2200,
+   "currency": "SAR",
+   "child_factor": 0.6
+  },
+  {
+   "key": "meal.sedang",
+   "category": "meal",
+   "tier": "sedang",
+   "label": "Restaurant meal (Arabic mandi/kabsa, hotel-area restaurant)",
+   "unit": "per_meal",
+   "amount": 5000,
+   "currency": "SAR",
+   "child_factor": 0.6
+  },
+  {
+   "key": "meal.nyaman",
+   "category": "meal",
+   "tier": "nyaman",
+   "label": "Hotel buffet or fine dining",
+   "unit": "per_meal",
+   "amount": 14000,
+   "currency": "SAR",
+   "child_factor": 0.6
+  },
+  {
+   "key": "local.hemat",
+   "category": "local_transport_daily",
+   "tier": "hemat",
+   "label": "Daily local transport (walking, hotel shuttle, Madinah bus)",
+   "unit": "per_day",
+   "amount": 1000,
+   "currency": "SAR",
+   "child_factor": 0.5
+  },
+  {
+   "key": "local.sedang",
+   "category": "local_transport_daily",
+   "tier": "sedang",
+   "label": "Daily local transport (taxi or ride-hailing a few times)",
+   "unit": "per_day",
+   "amount": 4000,
+   "currency": "SAR",
+   "child_factor": 0.5
+  },
+  {
+   "key": "local.nyaman",
+   "category": "local_transport_daily",
+   "tier": "nyaman",
+   "label": "Daily local transport (private car with driver, part-day)",
+   "unit": "per_day",
+   "amount": 15000,
+   "currency": "SAR",
+   "child_factor": 0.5
+  },
+  {
+   "key": "link.med-hotel",
+   "category": "transport_link",
+   "label": "Madinah Airport → hotel near Masjid an-Nabawi (taxi)",
+   "unit": "per_ride",
+   "amount": 7500,
+   "currency": "SAR",
+   "child_factor": 0.5,
+   "details": {
+    "from": "MED",
+    "to": "Markaziyah",
+    "minutes": 30,
+    "airport_transfer": true
+   }
+  },
+  {
+   "key": "link.madinah-makkah",
+   "category": "transport_link",
+   "label": "Madinah → Makkah by Haramain high-speed train (economy)",
+   "unit": "per_ride",
+   "amount": 16500,
+   "currency": "SAR",
+   "child_factor": 0.5,
+   "details": {
+    "from": "Madinah",
+    "to": "Makkah",
+    "minutes": 140
+   }
+  },
+  {
+   "key": "visa.evisa",
+   "category": "visa",
+   "label": "Saudi visa allowing Umrah (tourist eVisa or Umrah visa, incl. mandatory health insurance)",
+   "unit": "per_person",
+   "amount": 53500,
+   "currency": "SAR",
+   "child_factor": 1,
+   "details": {
+    "requires": "passport valid 6+ months; eligibility and fee depend on nationality",
+    "check_official": "https://visa.mofa.gov.sa"
+   }
+  },
+  {
+   "key": "att.nabawi-prayers",
+   "category": "attraction",
+   "label": "Congregational prayers at Masjid an-Nabawi",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "mosque",
+     "free",
+     "elderly_friendly"
+    ],
+    "area": "Markaziyah",
+    "minutes": 120
+   }
+  },
+  {
+   "key": "att.rawdah",
+   "category": "attraction",
+   "label": "Visit to the Rawdah (book a slot in the Nusuk app)",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "ziyarah",
+     "mosque",
+     "free"
+    ],
+    "area": "Masjid an-Nabawi",
+    "minutes": 60,
+    "note": "Separate time slots for men and women; permits are free but limited"
+   }
+  },
+  {
+   "key": "att.salam",
+   "category": "attraction",
+   "label": "Salam to the Prophet ﷺ, Abu Bakr and Umar (Bab al-Salam)",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "ziyarah",
+     "mosque",
+     "free",
+     "elderly_friendly"
+    ],
+    "area": "Masjid an-Nabawi",
+    "minutes": 45
+   }
+  },
+  {
+   "key": "att.baqi",
+   "category": "attraction",
+   "label": "Jannat al-Baqi cemetery (open to men after Fajr and Asr)",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "ziyarah",
+     "history",
+     "free"
+    ],
+    "area": "Bab Al Salam",
+    "minutes": 45
+   }
+  },
+  {
+   "key": "att.quba",
+   "category": "attraction",
+   "label": "Masjid Quba — pray two rak'ahs",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "mosque",
+     "ziyarah",
+     "free",
+     "elderly_friendly"
+    ],
+    "area": "Quba",
+    "minutes": 90
+   }
+  },
+  {
+   "key": "att.qiblatain",
+   "category": "attraction",
+   "label": "Masjid al-Qiblatain",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "mosque",
+     "history",
+     "free"
+    ],
+    "area": "Qiblatain",
+    "minutes": 45
+   }
+  },
+  {
+   "key": "att.uhud",
+   "category": "attraction",
+   "label": "Mount Uhud and the Martyrs of Uhud",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "ziyarah",
+     "history",
+     "mountain",
+     "free"
+    ],
+    "area": "Uhud",
+    "minutes": 90
+   }
+  },
+  {
+   "key": "att.seven-mosques",
+   "category": "attraction",
+   "label": "Khandaq: the Seven Mosques area",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "history",
+     "ziyarah",
+     "free"
+    ],
+    "area": "Sala'",
+    "minutes": 60
+   }
+  },
+  {
+   "key": "att.ghamamah",
+   "category": "attraction",
+   "label": "Masjid al-Ghamamah",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "mosque",
+     "history",
+     "free"
+    ],
+    "area": "Markaziyah South",
+    "minutes": 30
+   }
+  },
+  {
+   "key": "att.ziyarah-bus",
+   "category": "attraction",
+   "label": "Madinah ziyarah bus tour (Quba, Qiblatain, Uhud, Seven Mosques)",
+   "unit": "per_person",
+   "amount": 4000,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "ziyarah",
+     "history",
+     "elderly_friendly",
+     "family"
+    ],
+    "area": "Madinah",
+    "minutes": 180
+   },
+   "child_factor": 0.5
+  },
+  {
+   "key": "att.quran-complex",
+   "category": "attraction",
+   "label": "King Fahd Glorious Quran Printing Complex",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "museum",
+     "culture",
+     "family",
+     "indoor",
+     "free"
+    ],
+    "area": "Tabuk Road",
+    "minutes": 90,
+    "note": "Each visitor usually receives a free copy of the Quran"
+   }
+  },
+  {
+   "key": "att.dar-al-madinah",
+   "category": "attraction",
+   "label": "Dar Al Madinah Museum",
+   "unit": "per_person",
+   "amount": 5000,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "museum",
+     "history",
+     "family",
+     "indoor"
+    ],
+    "area": "King Abdullah Road",
+    "minutes": 90
+   },
+   "child_factor": 0.5
+  },
+  {
+   "key": "att.seerah-museum",
+   "category": "attraction",
+   "label": "International Museum of the Prophet's Biography (As-Salam)",
+   "unit": "per_person",
+   "amount": 3000,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "museum",
+     "history",
+     "family",
+     "indoor"
+    ],
+    "area": "Markaziyah North",
+    "minutes": 90
+   },
+   "child_factor": 0.5
+  },
+  {
+   "key": "att.hejaz-railway",
+   "category": "attraction",
+   "label": "Hejaz Railway Museum (Al-Anbariyah station)",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "museum",
+     "history",
+     "free"
+    ],
+    "area": "Al-Anbariyah",
+    "minutes": 60
+   }
+  },
+  {
+   "key": "att.dates-market",
+   "category": "attraction",
+   "label": "Madinah dates market (Ajwa, Sukkari, Safawi)",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "shopping",
+     "food",
+     "market",
+     "free"
+    ],
+    "area": "Sultana",
+    "minutes": 60
+   }
+  },
+  {
+   "key": "att.quba-walk",
+   "category": "attraction",
+   "label": "Quba Walk — evening stroll and cafés",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "walk",
+     "night",
+     "food",
+     "family",
+     "free"
+    ],
+    "area": "Quba",
+    "minutes": 60
+   }
+  },
+  {
+   "key": "att.al-noor-mall",
+   "category": "attraction",
+   "label": "Al Noor Mall",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "shopping",
+     "family",
+     "indoor",
+     "free"
+    ],
+    "area": "King Abdullah Road",
+    "minutes": 120
+   }
+  },
+  {
+   "key": "att.wadi-al-baida",
+   "category": "attraction",
+   "label": "Wadi al-Baida (\"magnetic hill\") drive",
+   "unit": "per_person",
+   "amount": 6000,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "day_trip",
+     "nature",
+     "family"
+    ],
+    "area": "North of Madinah",
+    "minutes": 150
+   },
+   "child_factor": 0.5
+  },
+  {
+   "key": "att.alula-day-trip",
+   "category": "attraction",
+   "label": "AlUla and Hegra day trip by tour (long day)",
+   "unit": "per_person",
+   "amount": 75000,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "day_trip",
+     "history",
+     "desert"
+    ],
+    "area": "AlUla",
+    "minutes": 900,
+    "note": "Departs before dawn; about 4 hours each way by road"
+   },
+   "child_factor": 0.7
+  }
+ ]
+}

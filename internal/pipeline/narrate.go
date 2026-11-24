@@ -11,6 +11,7 @@ import (
 	"github.com/koraai/koraai/internal/agent/prompts"
 	"github.com/koraai/koraai/internal/domain"
 	"github.com/koraai/koraai/internal/ports"
+	"github.com/koraai/koraai/internal/reference"
 	"github.com/koraai/koraai/internal/store/postgres"
 	"github.com/koraai/koraai/internal/verifier"
 )
@@ -63,7 +64,7 @@ func (r *Runner) narrate(ctx context.Context, st *runState) string {
 	if err != nil || len(st.sent) == 0 {
 		st.flag("narration_template")
 		if len(st.sent) == 0 {
-			return r.streamParagraphs(ctx, st, templateNarration(st.packages, notices(st), isSandbox(st.packages)), st.packages)
+			return r.streamParagraphs(ctx, st, templateNarration(st.lang(), st.packages, notices(st), isSandbox(st.packages)), st.packages)
 		}
 	}
 	return joinSent(st)
@@ -271,7 +272,7 @@ func (r *Runner) chitchat(ctx context.Context, st *runState) string {
 	u := res.Usage
 	st.emit(ctx, "model.called", false, "narrate", map[string]any{"role": "chitchat", "prompt_version": prompts.ChitchatVersion, "error": errStr(err)}, &agent.EventMeta{Model: res.Model, Usage: &u, Latency: res.Latency})
 	if err != nil || strings.TrimSpace(res.Text) == "" {
-		q, _ := clarifyQuestion(st.lang())
+		q, _ := clarifyQuestion(st.lang(), st.clarifyMissing)
 		return "Halo! Saya Kora. " + q
 	}
 	return res.Text
@@ -300,6 +301,7 @@ func (r *Runner) info(ctx context.Context, st *runState) (string, error) {
 		st.status(ctx, "researching_web")
 		req := domain.TripRequest{Destination: st.state.Destination}
 		rc := agent.NewRunContext(st.in.RunID, st.in.ConversationID, st.in.UserID, req, d.Clock.Now)
+		rc.Lang = st.lang()
 		rc.Emitter, rc.GuardSession = st, st.guardSession
 		st.rc = rc
 		args, _ := json.Marshal(map[string]string{"question": trimRunes(st.text, 380), "reason": "Traveller asked a time-bound question the knowledge base does not cover."})
@@ -338,8 +340,12 @@ func (r *Runner) budgetToDestination(ctx context.Context, st *runState) (string,
 	req := st.req
 	dests, err := d.Index.EstimateTrip(ctx, req.Origin.Code, req.DepartDate, req.Nights, req.Pax, req.BudgetIDR, d.Cfg.Policy.ContingencyPct)
 	if err != nil || len(dests) == 0 {
-		msg := "Indeks Biaya Destinasi belum terisi untuk bulan ini, jadi saya belum bisa membandingkan destinasi dari budget saja. Sebutkan tujuan (misalnya Osaka) dan saya hitungkan paketnya."
-		return msg, nil
+		example := "Osaka"
+		if reference.Market() == reference.MarketSaudi {
+			example = "Umrah"
+		}
+		return st.t("Indeks Biaya Destinasi belum terisi untuk bulan ini, jadi saya belum bisa membandingkan destinasi dari budget saja. Sebutkan tujuan (misalnya "+example+") dan saya hitungkan paketnya.",
+			"The Destination Cost Index has no data for this month yet, so I can't compare destinations from a budget alone. Name a destination (for example "+example+") and I'll price the packages."), nil
 	}
 	st.dests = dests
 	st.emit(ctx, "destinations.ready", true, "estimate", map[string]any{"destinations": dests, "nights": req.Nights, "month": req.DepartDate.FirstOfMonth()}, nil)
@@ -348,14 +354,14 @@ func (r *Runner) budgetToDestination(ctx context.Context, st *runState) (string,
 	b.WriteString("<packages>\nAll amounts below are ESTIMATES from the Destination Cost Index (no live prices).\n")
 	var known []domain.Package
 	for _, x := range dests {
-		fmt.Fprintf(&b, "- %s (%s, %d malam): flight %s;", x.Label, windowLabel(req.Window), x.Nights, verifier.Rupiah(x.FlightIDR))
+		fmt.Fprintf(&b, "- %s (%s, %d nights): flight %s;", x.Label, windowLabel(st.lang(), req.Window), x.Nights, verifier.Rupiah(x.FlightIDR))
 		for _, t := range domain.Tiers {
 			if v, ok := x.TotalIDR[string(t)]; ok {
 				fits := ""
 				if req.BudgetIDR != nil {
-					fits = map[bool]string{true: " (muat)", false: " (tidak muat)"}[x.Fits[string(t)]]
+					fits = map[bool]string{true: " (fits)", false: " (does not fit)"}[x.Fits[string(t)]]
 				}
-				fmt.Fprintf(&b, " %s total %s%s;", t.Label(), verifier.Rupiah(v), fits)
+				fmt.Fprintf(&b, " %s total %s%s;", t.LabelIn(st.lang()), verifier.Rupiah(v), fits)
 				known = append(known, domain.Package{TotalIDR: v})
 			}
 		}
@@ -383,11 +389,11 @@ func (r *Runner) budgetToDestination(ctx context.Context, st *runState) (string,
 	st.emit(ctx, "model.called", false, "narrate", map[string]any{"role": "narrator", "mode": "budget_to_destination", "error": errStr(err)}, &agent.EventMeta{Model: res.Model, Usage: &u, Latency: res.Latency})
 	if len(st.sent) == 0 {
 		var t strings.Builder
-		t.WriteString("Perkiraan total (estimasi dari Indeks Biaya Destinasi):\n")
+		t.WriteString(st.t("Perkiraan total (estimasi dari Indeks Biaya Destinasi):\n", "Estimated totals (from the Destination Cost Index):\n"))
 		for _, x := range dests {
-			fmt.Fprintf(&t, "- %s: mulai %s (Hemat)\n", x.Label, verifier.Rupiah(x.TotalIDR["hemat"]))
+			fmt.Fprintf(&t, st.t("- %s: mulai %s (Hemat)\n", "- %s: from %s (Budget)\n"), x.Label, verifier.Rupiah(x.TotalIDR["hemat"]))
 		}
-		t.WriteString("\nPilih salah satu dan saya susunkan paket dengan harga live.")
+		t.WriteString(st.t("\nPilih salah satu dan saya susunkan paket dengan harga live.", "\nPick one and I'll build packages with live prices."))
 		return r.streamParagraphs(ctx, st, t.String(), known), nil
 	}
 	return joinSent(st), nil

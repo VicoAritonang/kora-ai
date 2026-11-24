@@ -2,6 +2,8 @@
 // No prices live here on purpose — every number a traveller sees comes from
 // Kora's Go package builder. A journey ends by handing its prompt to Kora.
 import type { SceneVariant, SceneTime } from "@/components/scene/Scene";
+import { isSaudi, scenes } from "@/lib/market";
+import { saudiIndonesian, saudiJourneys } from "@/lib/journeys-saudi";
 
 export type JourneyChapter = {
   day: string;
@@ -13,7 +15,7 @@ export type JourneyChapter = {
 
 export type Journey = {
   slug: string;
-  code: "OSA" | "UKY" | "TYO";
+  code: string;
   city: string;
   scene: SceneVariant;
   kicker: string;
@@ -27,7 +29,7 @@ export type Journey = {
   prompt: string;
 };
 
-export const journeys: Journey[] = [
+const japanJourneys: Journey[] = [
   {
     slug: "osaka-dapur-jepang",
     code: "OSA",
@@ -150,13 +152,20 @@ export const journeys: Journey[] = [
   },
 ];
 
+/** The market's curated journeys in their source language. */
+export const journeys: Journey[] = isSaudi ? saudiJourneys : japanJourneys;
+
 export const journeyBySlug = (slug: string) => journeys.find((j) => j.slug === slug);
 
-export const sceneFor = (code?: string | null): SceneVariant =>
-  code === "OSA" ? "osaka" : code === "UKY" ? "kyoto" : code === "TYO" ? "tokyo" : "fuji";
+const sceneByCode: Record<string, SceneVariant> = {
+  OSA: "osaka", UKY: "kyoto", TYO: "tokyo",
+  UMR: "makkah", MAK: "makkah", MED: "madinah", JED: "jeddah",
+};
+
+export const sceneFor = (code?: string | null): SceneVariant => (code && sceneByCode[code]) || scenes.fallback;
 
 // ------------------------------------------------------------- English --
-type JourneyText = Pick<Journey, "kicker" | "title" | "tagline" | "season" | "mood" | "bestFor" | "prompt"> & {
+export type JourneyText = Pick<Journey, "kicker" | "title" | "tagline" | "season" | "mood" | "bestFor" | "prompt"> & {
   chapters: Pick<JourneyChapter, "day" | "title" | "body" | "places">[];
 };
 
@@ -253,12 +262,17 @@ const english: Record<string, JourneyText> = {
   },
 };
 
-/** Journeys in the UI language (Indonesian is the source text). */
-export function journeysFor(locale: "en" | "id"): Journey[] {
-  if (locale === "id") return journeys;
-  return journeys.map((j) => {
-    const e = english[j.slug];
+function overlay(list: Journey[], texts: Record<string, JourneyText>): Journey[] {
+  return list.map((j) => {
+    const e = texts[j.slug];
     if (!e) return j;
     return { ...j, ...e, chapters: j.chapters.map((c, i) => ({ ...c, ...e.chapters[i] })) };
   });
+}
+
+/** Journeys in the UI language. Japan journeys are written in Indonesian,
+ * Saudi journeys in English; the other language is an overlay. */
+export function journeysFor(locale: "en" | "id"): Journey[] {
+  if (isSaudi) return locale === "en" ? saudiJourneys : overlay(saudiJourneys, saudiIndonesian);
+  return locale === "id" ? japanJourneys : overlay(japanJourneys, english);
 }

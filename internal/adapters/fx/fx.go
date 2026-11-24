@@ -50,8 +50,8 @@ func (f *Frankfurter) Rate(ctx context.Context, base, quote string, on domain.Da
 		return domain.FXQuote{}, fmt.Errorf("%w: fx: %v", ports.ErrUnavailable, err)
 	}
 	var r struct {
-		Date  string                     `json:"date"`
-		Rates map[string]json.Number     `json:"rates"`
+		Date  string                 `json:"date"`
+		Rates map[string]json.Number `json:"rates"`
 	}
 	if err := json.Unmarshal(out, &r); err != nil {
 		return domain.FXQuote{}, fmt.Errorf("fx: decode: %w", err)
@@ -87,6 +87,7 @@ type Static struct {
 func DefaultStatic(clock platform.Clock) *Static {
 	return &Static{Clock: clock, Rates: map[string]string{
 		"USD": "16450", "JPY": "106.2", "SGD": "12650", "MYR": "3700", "EUR": "17800", "KRW": "11.9", "THB": "470", "HKD": "2110", "AUD": "10700",
+		"GBP": "20800", "CAD": "11900", "INR": "190", "TRY": "410", "ZAR": "900", "CHF": "18600", "SEK": "1550", "NZD": "9700", "PHP": "285", "CNY": "2280",
 	}}
 }
 

@@ -11,6 +11,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/koraai/koraai/internal/locale"
 	"github.com/koraai/koraai/internal/costnorm"
 	"github.com/koraai/koraai/internal/domain"
 	"github.com/koraai/koraai/internal/platform"
@@ -66,7 +67,7 @@ func (x *Index) estimate(ctx context.Context, kind, origin, dest, tier string, m
 	prev := domain.Date{Year: m.Year - 1, Month: m.Month, Day: 1}
 	for _, r := range same {
 		if r.Month == prev {
-			r.Note = "Bulan yang sama tahun lalu"
+			r.Note = locale.Pick(locale.Default(), "Bulan yang sama tahun lalu", "Same month last year")
 			r.Stale = true
 			return r, nil
 		}
@@ -77,7 +78,7 @@ func (x *Index) estimate(ctx context.Context, kind, origin, dest, tier string, m
 	// Annual median of what we have, labeled.
 	sort.Slice(same, func(i, j int) bool { return same[i].MedianIDR < same[j].MedianIDR })
 	med := same[len(same)/2]
-	med.Note = fmt.Sprintf("Median dari %d bulan yang tersedia; bulan %s belum ada di indeks", len(same), m)
+	med.Note = fmt.Sprintf(locale.Pick(locale.Default(), "Median dari %d bulan yang tersedia; bulan %s belum ada di indeks", "Median of %d available months; %s is not in the index yet"), len(same), m)
 	med.Month = m
 	med.Stale = true
 	return med, nil
@@ -113,7 +114,7 @@ func (x *Index) EstimateTrip(ctx context.Context, origin string, month domain.Da
 			StayIDR:   map[string]int64{}, DailyIDR: map[string]int64{}, TotalIDR: map[string]int64{}, Fits: map[string]bool{}}
 		d.PriceCache = append(d.PriceCache, fl.PriceCacheID.String())
 		if fl.Note != "" {
-			d.Notes = append(d.Notes, "Penerbangan: "+fl.Note)
+			d.Notes = append(d.Notes, locale.Pick(locale.Default(), "Penerbangan: ", "Flights: ")+fl.Note)
 		}
 		norms, valid, err := x.Norms.ForTrip(ctx, c.Code, month)
 		if err != nil {

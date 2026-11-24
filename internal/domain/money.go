@@ -26,6 +26,30 @@ var ErrCurrencyMismatch = errors.New("currency mismatch")
 var minorUnits = map[string]int{
 	"IDR": 0, "JPY": 0, "KRW": 0,
 	"USD": 2, "SGD": 2, "MYR": 2, "THB": 2, "EUR": 2, "AUD": 2, "HKD": 2, "CNY": 2, "GBP": 2,
+	"SAR": 2, "AED": 2, "QAR": 2, "OMR": 2, "BHD": 2, "JOD": 2, "KWD": 2,
+	"CAD": 2, "INR": 2, "PKR": 2, "TRY": 2, "ZAR": 2, "CHF": 2, "SEK": 2, "NZD": 2, "PHP": 2,
+}
+
+// USDPegs are currencies fixed to the US dollar, as units per USD. ECB
+// reference rates (Frankfurter) do not publish them, so they are derived
+// from the USD rate.
+var USDPegs = map[string]string{
+	"SAR": "3.75", "AED": "3.6725", "QAR": "3.64", "OMR": "0.3845", "BHD": "0.376", "JOD": "0.709",
+}
+
+// Pegged derives the IDR quote of a USD-pegged currency from the USD quote.
+func Pegged(currency string, usd FXQuote) (FXQuote, bool) {
+	peg, ok := USDPegs[currency]
+	if !ok || usd.RateE8 <= 0 {
+		return FXQuote{}, false
+	}
+	p, err := ParseRateE8(peg)
+	if err != nil {
+		return FXQuote{}, false
+	}
+	r := new(big.Int).Mul(big.NewInt(usd.RateE8), big.NewInt(RateScale))
+	r.Quo(r, big.NewInt(p))
+	return FXQuote{Base: currency, Quote: usd.Quote, RateE8: r.Int64(), Date: usd.Date, Source: usd.Source + " via USD peg " + peg}, true
 }
 
 // SupportedCurrency reports whether c is a currency the system can price.

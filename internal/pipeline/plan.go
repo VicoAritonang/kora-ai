@@ -11,8 +11,10 @@ import (
 	"github.com/koraai/koraai/internal/agent/prompts"
 	"github.com/koraai/koraai/internal/costnorm"
 	"github.com/koraai/koraai/internal/domain"
+	"github.com/koraai/koraai/internal/locale"
 	"github.com/koraai/koraai/internal/packagebuilder"
 	"github.com/koraai/koraai/internal/ports"
+	"github.com/koraai/koraai/internal/reference"
 	"github.com/koraai/koraai/internal/session"
 	"github.com/koraai/koraai/internal/tools"
 	"github.com/koraai/koraai/internal/verifier"
@@ -27,20 +29,15 @@ func (r *Runner) retrieve(ctx context.Context, st *runState) error {
 		return fail("kg_unavailable", false, errors.New("persona pack not loaded"))
 	}
 	req := st.req
+	queries, syn := knowledgeQueries(req)
 	dest := req.Destination.Label
-	period := windowLabel(req.Window)
-	queries := []ports.KnowledgeQuery{
-		{Purpose: "destination_period", Text: fmt.Sprintf("%s %s", dest, period)},
-		{Purpose: "stay_area", Text: fmt.Sprintf("area menginap %s dekat stasiun hemat nyaman", dest)},
-		{Purpose: "duration_budget", Text: fmt.Sprintf("berapa malam %s budget durasi ideal", dest)},
-		{Purpose: "documents", Text: "visa Jepang paspor Indonesia e-paspor"},
-	}
+	period := windowLabel(packLanguage(), req.Window)
 	var special []string
 	for _, s := range req.Special {
-		special = append(special, s.Text, synonyms[s.Kind])
+		special = append(special, s.Text, syn[s.Kind])
 	}
 	for _, i := range req.Interests {
-		special = append(special, i, synonyms[i])
+		special = append(special, i, syn[i])
 	}
 	if len(special) > 0 {
 		// Retrieval is lexical: variant terms recover units a single word
@@ -69,8 +66,66 @@ func (r *Runner) retrieve(ctx context.Context, st *runState) error {
 	return nil
 }
 
+// packLanguage is the language the market's persona pack is written in:
+// queries are phrased in it, because retrieval is partly lexical.
+func packLanguage() string {
+	if reference.Market() == reference.MarketSaudi {
+		return locale.EN
+	}
+	return locale.ID
+}
+
+// knowledgeQueries returns the pipeline's persona queries for the trip and
+// the synonym table for interests and special requests, in the pack's
+// language.
+func knowledgeQueries(req domain.TripRequest) ([]ports.KnowledgeQuery, map[string]string) {
+	dest := req.Destination.Label
+	period := windowLabel(packLanguage(), req.Window)
+	if reference.Market() != reference.MarketSaudi {
+		return []ports.KnowledgeQuery{
+			{Purpose: "destination_period", Text: fmt.Sprintf("%s %s", dest, period)},
+			{Purpose: "stay_area", Text: fmt.Sprintf("area menginap %s dekat stasiun hemat nyaman", dest)},
+			{Purpose: "duration_budget", Text: fmt.Sprintf("berapa malam %s budget durasi ideal", dest)},
+			{Purpose: "documents", Text: "visa Jepang paspor Indonesia e-paspor"},
+		}, synonyms
+	}
+	qs := []ports.KnowledgeQuery{
+		{Purpose: "destination_period", Text: fmt.Sprintf("%s in %s: crowds, weather, prices and what to expect", dest, period)},
+		{Purpose: "stay_area", Text: fmt.Sprintf("Where to stay in %s: hotel areas, walking distance to the mosque, shuttle buses", dest)},
+		{Purpose: "duration_budget", Text: fmt.Sprintf("How many nights for %s and how to split the trip; typical budget", dest)},
+		{Purpose: "documents", Text: "Umrah visa and tourist eVisa requirements, Nusuk app, vaccinations, passport validity"},
+	}
+	switch req.Destination.Code {
+	case reference.UmrahCode, "MAK":
+		qs = append(qs, ports.KnowledgeQuery{Purpose: "umrah_rites", Text: "How to perform Umrah step by step: miqat, ihram, tawaf, sa'i, halq or taqsir"})
+	case "MED":
+		qs = append(qs, ports.KnowledgeQuery{Purpose: "ziyarah", Text: "Visiting Masjid an-Nabawi, the Rawdah permit and Madinah ziyarah sites"})
+	}
+	return qs, synonymsEN
+}
+
+// synonymsEN expands interest tags and request kinds into the English terms
+// the Saudi pack is written in.
+var synonymsEN = map[string]string{
+	"umrah":         "umrah ihram tawaf sa'i miqat",
+	"ziyarah":       "ziyarah historical sites Uhud Quba Qiblatain",
+	"festival":      "event season festival Riyadh Season Jeddah Season",
+	"food":          "food restaurants dining Arabic cuisine mandi kabsa",
+	"halal":         "halal food",
+	"children":      "children family stroller kids",
+	"family":        "family children",
+	"elderly":       "elderly wheelchair mobility golf cart tawaf",
+	"accessibility": "wheelchair accessibility mobility scooter",
+	"history":       "history museum Islamic heritage",
+	"shopping":      "shopping mall souq dates market",
+	"nature":        "desert mountains Taif sea",
+	"sea":           "Red Sea beach diving snorkelling Corniche",
+	"ramadan":       "Ramadan iftar taraweeh last ten nights itikaf",
+	"area":          "hotel area walking distance",
+}
+
 // synonyms expands interest tags and request kinds into the Indonesian and
-// Japanese terms the persona pack is written in.
+// Japanese terms the Japan pack is written in.
 var synonyms = map[string]string{
 	"festival":       "acara matsuri festival perayaan parade",
 	"autumn_foliage": "momiji dedaunan musim gugur koyo",
@@ -112,6 +167,7 @@ func (r *Runner) plan(ctx context.Context, st *runState, retry *agent.Decision) 
 		return r.loop(ctx, st, st.rc, *retry, "\nNOTE: the previous attempt built no packages ("+strings.Join(st.flags, ", ")+"). Check that stay dates equal the flight arrival and return dates, search again if offers expired, then call build_packages.")
 	}
 	rc := agent.NewRunContext(st.in.RunID, st.in.ConversationID, st.in.UserID, st.req, d.Clock.Now)
+	rc.Lang = st.lang()
 	rc.Emitter = st
 	rc.GuardSession = st.guardSession
 	rc.Knowledge = st.pack.Units
@@ -192,7 +248,7 @@ func plannerTask(st *runState, window int) string {
 	var b strings.Builder
 	b.WriteString("Plan this trip (resolved by code; use these codes and dates):\n")
 	fmt.Fprintf(&b, "- origin: %s (%s)\n- destination: %s (%s)\n", req.Origin.Code, req.Origin.Label, req.Destination.Code, req.Destination.Label)
-	fmt.Fprintf(&b, "- date window: %s .. %s (%s)\n", req.WindowStart, req.WindowEnd, windowLabel(req.Window))
+	fmt.Fprintf(&b, "- date window: %s .. %s (%s)\n", req.WindowStart, req.WindowEnd, windowLabel(st.lang(), req.Window))
 	fmt.Fprintf(&b, "- suggested departure: %s; nights at destination: %d; search return_date = %s (Indonesia→Japan flights usually land the next day). Use each offer's arrival_date as check_in.\n",
 		req.DepartDate, req.Nights, req.ReturnDate)
 	fmt.Fprintf(&b, "- party: %d adult(s), %d child(ren)\n", req.Pax.Adults, req.Pax.Children)
@@ -280,7 +336,7 @@ func (r *Runner) buildAndVerify(ctx context.Context, st *runState) error {
 	st.emit(ctx, "packages.built", false, "build", map[string]any{"packages": summarize(out.Packages), "rejected": out.Rejected, "gaps": out.Gaps, "error": errStr(err)}, nil)
 	if err != nil {
 		st.flag("no_packages")
-		rc.AddNotice("no_packages", "Saya belum menemukan kombinasi penerbangan dan penginapan yang tanggalnya cocok. Coba geser tanggal atau ubah durasi.")
+		rc.AddNotice("no_packages", st.t("Saya belum menemukan kombinasi penerbangan dan penginapan yang tanggalnya cocok. Coba geser tanggal atau ubah durasi.", "I could not find a flight and hotel combination whose dates line up. Try shifting the dates or changing the length."))
 		return nil
 	}
 	for _, g := range out.Gaps {
@@ -302,7 +358,7 @@ func (r *Runner) buildAndVerify(ctx context.Context, st *runState) error {
 	}
 	st.emit(ctx, "verify.done", false, "verify", map[string]any{"invariants": report}, nil)
 	if len(passed) == 0 {
-		rc.AddNotice("no_packages", "Paket yang tersusun gagal pemeriksaan otomatis, jadi tidak saya tampilkan. Silakan coba lagi.")
+		rc.AddNotice("no_packages", st.t("Paket yang tersusun gagal pemeriksaan otomatis, jadi tidak saya tampilkan. Silakan coba lagi.", "The packages failed the automatic checks, so I am not showing them. Please try again."))
 		return nil
 	}
 	// Persist: trip request + packages, older packages become stale.

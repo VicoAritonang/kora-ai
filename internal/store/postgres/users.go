@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/koraai/koraai/internal/locale"
 )
 
 // User is a users row.
@@ -30,7 +32,7 @@ func scanUser(row interface{ Scan(...any) error }) (User, error) {
 
 // CreateUser inserts a user.
 func (q *Q) CreateUser(ctx context.Context, id uuid.UUID, email *string, guest bool) (User, error) {
-	row := q.db.QueryRow(ctx, `insert into users (id, email, is_guest, last_seen_at) values ($1, $2, $3, now()) returning `+userCols, id, email, guest)
+	row := q.db.QueryRow(ctx, `insert into users (id, email, is_guest, locale, last_seen_at) values ($1, $2, $3, $4, now()) returning `+userCols, id, email, guest, locale.Default())
 	return scanUser(row)
 }
 

@@ -17,8 +17,11 @@ type CostNorms struct {
 	Meals           map[string]domain.Norm // norm tier → per_meal
 	LocalDaily      map[string]domain.Norm // norm tier → per_day
 	AirportTransfer *domain.Norm           // transport_link, per_ride, one way
-	Visa            *domain.Norm           // per_person
-	Attractions     map[uuid.UUID]domain.Norm
+	// Intercity is the transfer between the two cities of a combined trip
+	// (Umrah: Makkah → Madinah by Haramain train), per_ride, once.
+	Intercity   *domain.Norm
+	Visa        *domain.Norm // per_person
+	Attractions map[uuid.UUID]domain.Norm
 }
 
 // PlanDay is one day of the agent's proposed itinerary.
@@ -46,14 +49,14 @@ type DestinationOption struct {
 
 // Policy is configurable package policy (MODULE_SPEC §9 step 5).
 type Policy struct {
-	ContingencyPct      int
-	FXBufferPct         int
-	MinStayRating       float64
-	MaxReasonableStops  int
-	NearStationM        int
-	HematMaxActivityIDR int64 // per person; hemat keeps only cheaper sights
+	ContingencyPct         int
+	FXBufferPct            int
+	MinStayRating          float64
+	MaxReasonableStops     int
+	NearStationM           int
+	HematMaxActivityIDR    int64 // per person; hemat keeps only cheaper sights
 	SeimbangMaxActivityIDR int64
-	Version             string
+	Version                string
 }
 
 // DefaultPolicy returns the documented defaults.
@@ -91,6 +94,9 @@ type Input struct {
 	NewID func() uuid.UUID
 	// DestinationLabel is the display name used in titles.
 	DestinationLabel string
+	// Lang is the language of titles and labels ("id" or "en"; "" = the
+	// market default).
+	Lang string
 }
 
 // Rejection records why a candidate was not used.

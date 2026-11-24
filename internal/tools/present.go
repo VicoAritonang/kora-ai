@@ -25,7 +25,7 @@ func (t *PresentToUser) Spec() ports.ToolSpec {
 	return ports.ToolSpec{
 		Name: "present_to_user",
 		Description: "Direct the traveller's screen: choose the canvas view to show and the package tier you recommend, with a " +
-			"short reason in Indonesian (no numbers). Call it in the same turn as build_packages. It changes the display only.",
+			"short reason in the traveller's language (no numbers). Call it in the same turn as build_packages. It changes the display only.",
 		Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["view"],
  "properties":{"view":{"type":"string","enum":["brief","flights","stays","itinerary","packages"]},
   "recommend_tier":{"type":"string","enum":["hemat","seimbang","nyaman"]},
@@ -34,7 +34,9 @@ func (t *PresentToUser) Spec() ports.ToolSpec {
 }
 
 // Label implements agent.Tool.
-func (t *PresentToUser) Label(json.RawMessage, *agent.RunContext) string { return "Menyiapkan tampilan untuk Anda" }
+func (t *PresentToUser) Label(_ json.RawMessage, rc *agent.RunContext) string {
+	return rc.T("Menyiapkan tampilan untuk Anda", "Preparing your view")
+}
 
 // Execute implements agent.Tool.
 func (t *PresentToUser) Execute(_ context.Context, raw json.RawMessage, rc *agent.RunContext) (agent.ToolResult, error) {
@@ -54,5 +56,5 @@ func (t *PresentToUser) Execute(_ context.Context, raw json.RawMessage, rc *agen
 	rc.Lock()
 	rc.Presentation = &agent.Presentation{View: a.View, Tier: a.Tier, Reason: reason}
 	rc.Unlock()
-	return agent.ToolResult{OK: true, Digest: `{"ok":true}`, Summary: "Tampilan diperbarui"}, nil
+	return agent.ToolResult{OK: true, Digest: `{"ok":true}`, Summary: rc.T("Tampilan diperbarui", "View updated")}, nil
 }

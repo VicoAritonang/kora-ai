@@ -1,0 +1,403 @@
+{
+ "destination_code": "JED",
+ "status": "draft_unverified",
+ "source_label": "DRAFT Rihla (not yet verified by a curator) — compiled 16 Nov 2026",
+ "verified_at": "2026-11-16",
+ "note": "Draft values so the Saudi market runs end to end in the sandbox. A curator must verify every row and replace source_label/verified_at before real use.",
+ "norms": [
+  {
+   "key": "meal.hemat",
+   "category": "meal",
+   "tier": "hemat",
+   "label": "Simple meal (Pakistani/Indian/Indonesian canteen, shawarma, food court)",
+   "unit": "per_meal",
+   "amount": 2200,
+   "currency": "SAR",
+   "child_factor": 0.6
+  },
+  {
+   "key": "meal.sedang",
+   "category": "meal",
+   "tier": "sedang",
+   "label": "Restaurant meal (Arabic mandi/kabsa, hotel-area restaurant)",
+   "unit": "per_meal",
+   "amount": 5000,
+   "currency": "SAR",
+   "child_factor": 0.6
+  },
+  {
+   "key": "meal.nyaman",
+   "category": "meal",
+   "tier": "nyaman",
+   "label": "Hotel buffet or fine dining",
+   "unit": "per_meal",
+   "amount": 14000,
+   "currency": "SAR",
+   "child_factor": 0.6
+  },
+  {
+   "key": "local.hemat",
+   "category": "local_transport_daily",
+   "tier": "hemat",
+   "label": "Daily local transport (bus and some ride-hailing)",
+   "unit": "per_day",
+   "amount": 2500,
+   "currency": "SAR",
+   "child_factor": 0.5
+  },
+  {
+   "key": "local.sedang",
+   "category": "local_transport_daily",
+   "tier": "sedang",
+   "label": "Daily local transport (ride-hailing several times)",
+   "unit": "per_day",
+   "amount": 7000,
+   "currency": "SAR",
+   "child_factor": 0.5
+  },
+  {
+   "key": "local.nyaman",
+   "category": "local_transport_daily",
+   "tier": "nyaman",
+   "label": "Daily local transport (private car with driver, part-day)",
+   "unit": "per_day",
+   "amount": 20000,
+   "currency": "SAR",
+   "child_factor": 0.5
+  },
+  {
+   "key": "link.jed-city",
+   "category": "transport_link",
+   "label": "Jeddah Airport → city hotel (taxi or ride-hailing)",
+   "unit": "per_ride",
+   "amount": 6000,
+   "currency": "SAR",
+   "child_factor": 0.5,
+   "details": {
+    "from": "JED",
+    "to": "Jeddah",
+    "minutes": 35,
+    "airport_transfer": true
+   }
+  },
+  {
+   "key": "link.jeddah-makkah",
+   "category": "transport_link",
+   "label": "Jeddah → Makkah by Haramain train (economy, one way)",
+   "unit": "per_ride",
+   "amount": 5000,
+   "currency": "SAR",
+   "child_factor": 0.5,
+   "details": {
+    "from": "Jeddah",
+    "to": "Makkah",
+    "minutes": 35
+   }
+  },
+  {
+   "key": "visa.evisa",
+   "category": "visa",
+   "label": "Saudi visa allowing Umrah (tourist eVisa or Umrah visa, incl. mandatory health insurance)",
+   "unit": "per_person",
+   "amount": 53500,
+   "currency": "SAR",
+   "child_factor": 1,
+   "details": {
+    "requires": "passport valid 6+ months; eligibility and fee depend on nationality",
+    "check_official": "https://visa.mofa.gov.sa"
+   }
+  },
+  {
+   "key": "att.al-balad",
+   "category": "attraction",
+   "label": "Al-Balad historic district walk (UNESCO World Heritage)",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "history",
+     "culture",
+     "walk",
+     "free"
+    ],
+    "area": "Al Balad",
+    "minutes": 150
+   }
+  },
+  {
+   "key": "att.nasseef-house",
+   "category": "attraction",
+   "label": "Nasseef House museum",
+   "unit": "per_person",
+   "amount": 2000,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "museum",
+     "history",
+     "indoor"
+    ],
+    "area": "Al Balad",
+    "minutes": 60
+   },
+   "child_factor": 0.5
+  },
+  {
+   "key": "att.souq-alawi",
+   "category": "attraction",
+   "label": "Souq Al-Alawi (spices, perfume, dates)",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "shopping",
+     "market",
+     "food",
+     "free"
+    ],
+    "area": "Al Balad",
+    "minutes": 90
+   }
+  },
+  {
+   "key": "att.corniche",
+   "category": "attraction",
+   "label": "Jeddah Corniche and Waterfront promenade",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "sea",
+     "walk",
+     "family",
+     "night",
+     "free"
+    ],
+    "area": "Corniche",
+    "minutes": 120
+   }
+  },
+  {
+   "key": "att.fountain",
+   "category": "attraction",
+   "label": "King Fahd's Fountain (evening view)",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "view",
+     "night",
+     "free"
+    ],
+    "area": "Corniche",
+    "minutes": 45
+   }
+  },
+  {
+   "key": "att.floating-mosque",
+   "category": "attraction",
+   "label": "Al-Rahma floating mosque on the sea",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "mosque",
+     "sea",
+     "photo",
+     "free"
+    ],
+    "area": "Corniche",
+    "minutes": 45
+   }
+  },
+  {
+   "key": "att.art-promenade",
+   "category": "attraction",
+   "label": "Jeddah Art Promenade (open-air sculptures)",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "culture",
+     "walk",
+     "free"
+    ],
+    "area": "Corniche",
+    "minutes": 60
+   }
+  },
+  {
+   "key": "att.fakieh-aquarium",
+   "category": "attraction",
+   "label": "Fakieh Aquarium",
+   "unit": "per_person",
+   "amount": 8000,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "family",
+     "aquarium",
+     "indoor"
+    ],
+    "area": "Corniche",
+    "minutes": 120
+   },
+   "child_factor": 0.5
+  },
+  {
+   "key": "att.red-sea-mall",
+   "category": "attraction",
+   "label": "Red Sea Mall",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "shopping",
+     "family",
+     "indoor",
+     "free"
+    ],
+    "area": "Obhur",
+    "minutes": 150
+   }
+  },
+  {
+   "key": "att.tayebat-museum",
+   "category": "attraction",
+   "label": "Al-Tayebat International City (heritage museum)",
+   "unit": "per_person",
+   "amount": 5000,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "museum",
+     "history",
+     "family",
+     "indoor"
+    ],
+    "area": "Al Faisaliyah",
+    "minutes": 150
+   },
+   "child_factor": 0.5
+  },
+  {
+   "key": "att.boat-snorkel",
+   "category": "attraction",
+   "label": "Red Sea boat and snorkelling trip (Obhur)",
+   "unit": "per_person",
+   "amount": 25000,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "sea",
+     "nature",
+     "family"
+    ],
+    "area": "Obhur",
+    "minutes": 240
+   },
+   "child_factor": 0.5
+  },
+  {
+   "key": "att.discover-scuba",
+   "category": "attraction",
+   "label": "Discover scuba dive (Obhur)",
+   "unit": "per_person",
+   "amount": 45000,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "sea",
+     "nature"
+    ],
+    "area": "Obhur",
+    "minutes": 240
+   },
+   "child_factor": 0.5
+  },
+  {
+   "key": "att.fish-market",
+   "category": "attraction",
+   "label": "Bangala fish market and seafood dinner",
+   "unit": "per_person",
+   "amount": 6000,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "food",
+     "market"
+    ],
+    "area": "Corniche",
+    "minutes": 90
+   },
+   "child_factor": 0.6
+  },
+  {
+   "key": "att.yacht-club",
+   "category": "attraction",
+   "label": "Jeddah Yacht Club and marina by night",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "sea",
+     "view",
+     "night",
+     "free"
+    ],
+    "area": "Corniche",
+    "minutes": 90
+   }
+  },
+  {
+   "key": "att.jeddah-season",
+   "category": "attraction",
+   "label": "Jeddah Season events (concerts, markets, shows)",
+   "unit": "per_person",
+   "amount": 10000,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "festival",
+     "family",
+     "night"
+    ],
+    "area": "Various",
+    "minutes": 180,
+    "note": "Dates and programme change every year; check the official calendar",
+    "season_months": [
+     5,
+     6,
+     7
+    ]
+   },
+   "child_factor": 0.5
+  },
+  {
+   "key": "att.makkah-day-umrah",
+   "category": "attraction",
+   "label": "Day trip to Makkah for Umrah by Haramain train",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "umrah",
+     "day_trip",
+     "mosque"
+    ],
+    "area": "Makkah",
+    "minutes": 480,
+    "note": "Enter Ihram before reaching the miqat; trains run about every hour"
+   }
+  }
+ ]
+}

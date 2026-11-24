@@ -57,7 +57,7 @@ export function DepartureBoard({ limit = 7 }: { limit?: number }) {
             {rows.map((f, r) => (
               <tr
                 key={f.code}
-                onClick={() => launch(t.tickets.askFlight(f.carrier))}
+                onClick={() => launch(t.tickets.askFlight(f.carrier, f.from))}
                 className="cursor-pointer border-t border-white/[.06] transition hover:bg-white/[.04]"
                 title={t.tickets.ask}
               >

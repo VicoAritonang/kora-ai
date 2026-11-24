@@ -10,6 +10,7 @@ import (
 	"github.com/koraai/koraai/internal/agent"
 	"github.com/koraai/koraai/internal/agent/prompts"
 	"github.com/koraai/koraai/internal/domain"
+	"github.com/koraai/koraai/internal/locale"
 	"github.com/koraai/koraai/internal/ports"
 	"github.com/koraai/koraai/internal/reference"
 	"github.com/koraai/koraai/internal/session"
@@ -37,7 +38,7 @@ func (r *Runner) route(ctx context.Context, st *runState) error {
 			}
 		}
 	}
-	dec := RouteDecision{Language: "id"}
+	dec := RouteDecision{Language: locale.Default()}
 	jevOK := false
 	if d.Decider != nil {
 		res, err := d.Decider.Decide(ctx, ports.DecideRequest{
@@ -85,8 +86,8 @@ func (r *Runner) route(ctx context.Context, st *runState) error {
 	if dec.Intent == domain.IntentRefine && st.state.Destination == nil && st.state.Budget == nil {
 		dec.Intent, dec.Overridden = domain.IntentPlanTrip, "refine_without_state"
 	}
-	if dec.Language != "en" {
-		dec.Language = "id"
+	if dec.Language != "en" && dec.Language != "id" {
+		dec.Language = locale.Default()
 	}
 	st.route = dec
 	st.emit(ctx, "route.decided", false, "route", dec, nil)
@@ -139,15 +140,15 @@ var extractSchema = json.RawMessage(`{"type":"object","additionalProperties":fal
  "required":["origin","destination","budget_amount","budget_currency","budget_is_per_person","date_from","date_to","month","season","year","nights","adults","children","interests","special_requests","clear_destination"],
  "properties":{
   "origin":{"type":["string","null"]},"destination":{"type":["string","null"]},
-  "budget_amount":{"type":["number","null"]},"budget_currency":{"type":["string","null"],"enum":["IDR","USD","JPY","SGD","MYR","EUR",null]},
+  "budget_amount":{"type":["number","null"]},"budget_currency":{"type":["string","null"],"enum":["IDR","USD","SAR","AED","QAR","EUR","GBP","MYR","SGD","JPY","AUD","CAD","INR","PKR","TRY","CHF","ZAR",null]},
   "budget_is_per_person":{"type":["boolean","null"]},
   "date_from":{"type":["string","null"]},"date_to":{"type":["string","null"]},
-  "month":{"type":["integer","null"]},"season":{"type":["string","null"],"enum":["spring","summer","autumn","winter","year_end",null]},
+  "month":{"type":["integer","null"]},"season":{"type":["string","null"],"enum":["spring","summer","autumn","winter","year_end","ramadan",null]},
   "year":{"type":["integer","null"]},"nights":{"type":["integer","null"]},
   "adults":{"type":["integer","null"]},"children":{"type":["integer","null"]},
   "interests":{"type":"array","items":{"type":"string"}},
   "special_requests":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["kind","text"],
-    "properties":{"kind":{"type":"string","enum":["festival","halal","children","accessibility","area","other"]},"text":{"type":"string"}}}},
+    "properties":{"kind":{"type":"string","enum":["festival","halal","children","elderly","accessibility","area","other"]},"text":{"type":"string"}}}},
   "clear_destination":{"type":"boolean"}}}`)
 
 type extraction struct {
@@ -331,6 +332,8 @@ var partyCues = []string{
 	"berdua", "bertiga", "berempat", "berlima", "orang", "dewasa", "anak", "istri", "suami", "keluarga", "sekeluarga",
 	"teman", "pasangan", "kami", "rombongan", "bayi", "sendiri", "solo", "pax", "people", "adults", "kids", "children",
 	"family", "couple", "wife", "husband", "friends", "alone", "ortu", "orang tua", "mama", "papa", "ibu", "bapak",
+	"mother", "father", "parents", "mum", "mom", "dad", "grandmother", "grandfather", "grandma", "grandpa", "group",
+	"jamaah", "mahram", "persons", "travellers", "travelers", "of us", "my son", "my daughter", "sister", "brother",
 }
 
 var (
@@ -382,6 +385,9 @@ var seasonPhrases = []struct{ phrase, season string }{
 	{"musim semi", domain.SeasonSpring}, {"sakura", domain.SeasonSpring}, {"spring", domain.SeasonSpring}, {"hanami", domain.SeasonSpring},
 	{"musim panas", domain.SeasonSummer}, {"summer", domain.SeasonSummer},
 	{"musim dingin", domain.SeasonWinter}, {"salju", domain.SeasonWinter}, {"winter", domain.SeasonWinter},
+	{"ramadan", domain.SeasonRamadan}, {"ramadhan", domain.SeasonRamadan}, {"ramazan", domain.SeasonRamadan}, {"bulan puasa", domain.SeasonRamadan},
+	{"last ten nights", domain.SeasonRamadan}, {"last 10 nights", domain.SeasonRamadan}, {"laylat al-qadr", domain.SeasonRamadan},
+	{"laylatul qadr", domain.SeasonRamadan}, {"lailatul qadar", domain.SeasonRamadan}, {"10 malam terakhir", domain.SeasonRamadan},
 }
 
 // namedMonth returns the month named in text (0 when none). Words used in a

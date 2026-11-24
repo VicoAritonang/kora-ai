@@ -1,6 +1,7 @@
 "use client";
 // Boarding-pass and hotel key-card visuals, shared by the trip stage (real
 // cards from a Kora run) and the tickets page (sandbox reference fares).
+import { isSaudi } from "@/lib/market";
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
 
@@ -149,7 +150,7 @@ export function StayTicket(p: StayTicketProps) {
             <span className="ml-1 text-xs font-normal text-muted">{p.priceNote}</span>
           </p>
           {p.total && <p className="text-xs tabular-nums text-muted">{p.total}</p>}
-          {p.station && <p className="mt-0.5 text-xs text-muted">🚉 {p.station}</p>}
+          {p.station && <p className="mt-0.5 text-xs text-muted">{isSaudi ? "🕌" : "🚉"} {p.station}</p>}
         </div>
         <div className="flex flex-col items-end gap-1.5">
           <div className="flex flex-wrap justify-end gap-1">{p.badges}</div>

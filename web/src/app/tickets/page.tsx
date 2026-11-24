@@ -4,7 +4,8 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/lib/api/client";
-import { cityLabel, sampleFlights, sampleStays } from "@/lib/tickets";
+import { cityLabel, sampleFlights, sampleStays, stayCities } from "@/lib/tickets";
+import { scenes } from "@/lib/market";
 import { money, rupiah } from "@/lib/format";
 import { useReplayWorkspace } from "@/lib/workspace/replay";
 import { useT } from "@/i18n";
@@ -21,7 +22,7 @@ export default function TicketsPage() {
   const t = useT();
   const launch = useLaunchKora();
   const [tab, setTab] = useState<Tab>("flights");
-  const [city, setCity] = useState<"all" | "OSA" | "UKY" | "TYO">("all");
+  const [city, setCity] = useState<string>("all");
   useTimedNudge(
     {
       id: "tickets:page",
@@ -38,7 +39,7 @@ export default function TicketsPage() {
   return (
     <>
       <section className="relative h-[56vh] min-h-[420px] overflow-hidden bg-night text-white">
-        <Scene variant="tokyo" time="night" />
+        <Scene variant={scenes.tickets} time="night" />
         <div className="absolute inset-0 bg-gradient-to-b from-night/30 via-night/20 to-paper" />
         <div className="relative mx-auto flex h-full max-w-7xl flex-col justify-center px-4 pt-16 md:px-8">
           <Reveal>
@@ -85,7 +86,7 @@ export default function TicketsPage() {
             ) : (
               <motion.div key="s" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }}>
                 <div className="mb-6 flex flex-wrap justify-center gap-2">
-                  {(["all", "OSA", "UKY", "TYO"] as const).map((c) => (
+                  {["all", ...stayCities].map((c) => (
                     <button key={c} onClick={() => setCity(c)} className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${city === c ? "bg-ink text-paper" : "bg-card text-ink shadow-sm hover:bg-paper-deep"}`}>
                       {c === "all" ? t.tickets.all : cityLabel[c]}
                     </button>
@@ -100,8 +101,8 @@ export default function TicketsPage() {
                         area={`${cityLabel[s.city]} · ${s.area}`}
                         stars={s.stars}
                         rating={s.rating}
-                        station={t.tickets.station(s.stationM)}
-                        price={money({ amount: s.nightlyJpy, currency: "JPY" })}
+                        station={s.stationM > 0 ? t.tickets.station(s.stationM) : undefined}
+                        price={money({ amount: s.currency === "SAR" ? s.nightly * 100 : s.nightly, currency: s.currency })}
                         priceNote={t.tickets.perNight}
                         badges={<Badge tone="est">{t.tickets.simulated}</Badge>}
                         action={{ label: t.tickets.ask, onClick: () => launch(t.tickets.askStay(s.name, cityLabel[s.city]!, s.area)) }}

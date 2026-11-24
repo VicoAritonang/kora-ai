@@ -5,16 +5,22 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { api, bootstrap } from "@/lib/api/client";
 import { I18nProvider, useLocale, useT, type Locale } from "@/i18n";
 import { Orb } from "@/features/orb/Orb";
+import { AGENT } from "@/lib/market";
+import { setDisplay } from "@/lib/format";
 
 function Session({ children }: { children: ReactNode }) {
   const t = useT();
   const me = useQuery({ queryKey: ["me"], queryFn: bootstrap, staleTime: 60_000, retry: 2 });
+  // The display currency and its fixed rate come from the API, so the cards
+  // show the same dollars the narrator writes.
+  const meta = useQuery({ queryKey: ["meta"], queryFn: api.meta, staleTime: 3_600_000 });
+  setDisplay(meta.data?.display);
   if (me.isPending) {
     return (
       <div className="grid min-h-screen place-items-center bg-night">
         <motion.div className="flex flex-col items-center gap-4" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }}>
           <Orb mode="thinking" size={72} />
-          <span className="font-display text-2xl font-semibold text-white">Kora</span>
+          <span className="font-display text-2xl font-semibold text-white">{AGENT}</span>
         </motion.div>
       </div>
     );

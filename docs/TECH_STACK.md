@@ -74,7 +74,7 @@ Riset menunjukkan Genkit Go masih menandai API agennya eksperimental, ADK Go dan
 | Ekstensi | `citext`, `pgcrypto`; `pgvector` hanya bila library KG membutuhkannya | — |
 | Cache, rate limit, pub-sub | Redis | — |
 | Object storage (Fase 2) | Kompatibel S3 | Arsip event dan payload supplier mentah |
-| Persona dan memori | **OpenPersona** (`github.com/VicoAritonang/open-persona`; module `github.com/openpersona/openpersona`) | Go, SQLite murni tanpa cgo. Persona pack dipakai sebagai library; memori sebagai layanan `openpersona serve`. Perlu `replace` di `go.mod` karena module path berbeda dari lokasi repo. |
+| Persona dan memori | **OpenPersona** (`go.vicoworks.com/open-persona` v0.1.1; sumber `github.com/VicoAritonang/open-persona`) | Go, SQLite murni tanpa cgo. Persona pack (`persona/kora@1.0.0.persona`, dengan embedding `openai:text-embedding-3-small`) dipakai sebagai library; memori sebagai layanan `openpersona serve`. |
 | Guardrails | **guard-rails-engine** (`go.vicoworks.com/guard-rails-engine/pkg/guardrails`, MIT) | Go, di dalam proses, empat tahap (inbound, runtime, tool result, outbound). Butuh Go 1.26+. |
 | Norma biaya | Tabel `cost_norms` di Postgres | Angka terstruktur untuk penyusun paket |
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/koraai/koraai/internal/locale"
 	"github.com/koraai/koraai/internal/costnorm"
 	"github.com/koraai/koraai/internal/domain"
 	"github.com/koraai/koraai/internal/packagebuilder"
@@ -116,7 +117,7 @@ func (s *Service) Reprice(ctx context.Context, userID, id uuid.UUID) (RepriceRes
 		}
 	}
 	res := RepriceResult{PackageID: id, TotalPrevious: domain.IDR(old.TotalIDR)}
-	in := packagebuilder.Input{Request: req, Policy: s.Policy, Now: s.Clock.Now(), NewID: platform.NewID, DestinationLabel: labelOf(req)}
+	in := packagebuilder.Input{Request: req, Policy: s.Policy, Now: s.Clock.Now(), NewID: platform.NewID, DestinationLabel: labelOf(req), Lang: locale.Default()}
 	unavailable := false
 	for _, it := range old.Items {
 		if it.PriceKind != domain.PriceLive || it.OfferID == nil {

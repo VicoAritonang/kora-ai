@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/koraai/koraai/internal/locale"
 )
 
 func TestActionPhrasesFollowProfileLocale(t *testing.T) {
@@ -18,8 +20,9 @@ func TestActionPhrasesFollowProfileLocale(t *testing.T) {
 	if got := fmt.Sprintf(id.change, fmt.Sprintf(id.nights, 6)); got != "Ubah rencana: 6 malam. Tolong susun ulang paketnya." {
 		t.Errorf("id change: %q", got)
 	}
-	if phrasesFor("fr").cheaper != id.cheaper || phrasesFor("").cheaper != id.cheaper {
-		t.Error("unknown locales fall back to Indonesian")
+	def := phrasesFor(locale.Default())
+	if phrasesFor("fr").cheaper != def.cheaper || phrasesFor("").cheaper != def.cheaper {
+		t.Error("unknown locales fall back to the market default language")
 	}
 	// Every phrase exists in both languages.
 	for lang, p := range phrases {

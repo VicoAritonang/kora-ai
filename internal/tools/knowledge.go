@@ -35,7 +35,9 @@ func (t *SearchActivities) Spec() ports.ToolSpec {
 }
 
 // Label implements agent.Tool.
-func (t *SearchActivities) Label(json.RawMessage, *agent.RunContext) string { return "Mencari atraksi dan aktivitas" }
+func (t *SearchActivities) Label(_ json.RawMessage, rc *agent.RunContext) string {
+	return rc.T("Mencari atraksi dan aktivitas", "Finding places to visit")
+}
 
 // Execute implements agent.Tool.
 func (t *SearchActivities) Execute(ctx context.Context, raw json.RawMessage, rc *agent.RunContext) (agent.ToolResult, error) {
@@ -86,7 +88,7 @@ func (t *SearchActivities) Execute(ctx context.Context, raw json.RawMessage, rc 
 	res := map[string]any{"ok": len(rows) > 0, "kind": "estimate", "attractions": rows}
 	dig := digest(res)
 	art := t.d.artifact(ctx, rc, t.Name(), json.RawMessage(raw), norms, dig)
-	return agent.ToolResult{OK: len(rows) > 0, Digest: dig, ArtifactID: art, Summary: fmt.Sprintf("%d atraksi", len(rows))}, nil
+	return agent.ToolResult{OK: len(rows) > 0, Digest: dig, ArtifactID: art, Summary: fmt.Sprintf(rc.T("%d atraksi", "%d places"), len(rows))}, nil
 }
 
 // KGQuery retrieves travel-agent knowledge during the loop ("on loop").
@@ -104,7 +106,7 @@ func (t *KGQuery) Name() string { return "kg_query" }
 func (t *KGQuery) Spec() ports.ToolSpec {
 	return ports.ToolSpec{
 		Name: "kg_query",
-		Description: "Ask the travel-agent knowledge base (reviewed persona pack) a question in Indonesian: areas, seasons, festivals, " +
+		Description: "Ask the travel-agent knowledge base (reviewed persona pack) a question in the language of the knowledge base: areas, seasons, festivals, " +
 			"durations, visa procedures, practical rules. Returns knowledge units with refs, and gaps when the base does not know. " +
 			"Prices in knowledge units are context only; never use them as package prices.",
 		Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["question"],
@@ -113,7 +115,9 @@ func (t *KGQuery) Spec() ports.ToolSpec {
 }
 
 // Label implements agent.Tool.
-func (t *KGQuery) Label(json.RawMessage, *agent.RunContext) string { return "Membuka pengetahuan travel agent" }
+func (t *KGQuery) Label(_ json.RawMessage, rc *agent.RunContext) string {
+	return rc.T("Membuka pengetahuan travel agent", "Consulting the travel guide's knowledge")
+}
 
 // Execute implements agent.Tool.
 func (t *KGQuery) Execute(ctx context.Context, raw json.RawMessage, rc *agent.RunContext) (agent.ToolResult, error) {
@@ -151,7 +155,7 @@ func (t *KGQuery) Execute(ctx context.Context, raw json.RawMessage, rc *agent.Ru
 	}
 	dig := digest(res)
 	art := t.d.artifact(ctx, rc, t.Name(), json.RawMessage(raw), pack, dig)
-	return agent.ToolResult{OK: true, Digest: dig, ArtifactID: art, Summary: fmt.Sprintf("%d butir pengetahuan", len(units))}, nil
+	return agent.ToolResult{OK: true, Digest: dig, ArtifactID: art, Summary: fmt.Sprintf(rc.T("%d butir pengetahuan", "%d knowledge units"), len(units))}, nil
 }
 
 func clip(s string, n int) string {
@@ -178,7 +182,9 @@ func (t *GetUserMemory) Spec() ports.ToolSpec {
 }
 
 // Label implements agent.Tool.
-func (t *GetUserMemory) Label(json.RawMessage, *agent.RunContext) string { return "Mengingat preferensi Anda" }
+func (t *GetUserMemory) Label(_ json.RawMessage, rc *agent.RunContext) string {
+	return rc.T("Mengingat preferensi Anda", "Recalling your preferences")
+}
 
 // Execute implements agent.Tool.
 func (t *GetUserMemory) Execute(ctx context.Context, raw json.RawMessage, rc *agent.RunContext) (agent.ToolResult, error) {
@@ -189,11 +195,11 @@ func (t *GetUserMemory) Execute(ctx context.Context, raw json.RawMessage, rc *ag
 		return agent.Fail("invalid_arguments", err.Error(), true), nil
 	}
 	if !t.d.MemoryOn || t.d.Memory == nil {
-		return agent.ToolResult{OK: true, Digest: `{"ok":true,"memory":"","note":"memory is disabled for this user"}`, Summary: "Memori tidak aktif"}, nil
+		return agent.ToolResult{OK: true, Digest: `{"ok":true,"memory":"","note":"memory is disabled for this user"}`, Summary: rc.T("Memori tidak aktif", "Memory is off")}, nil
 	}
 	b, err := t.d.Memory.Recall(ctx, rc.UserID, a.Topic, 600)
 	if err != nil {
 		return agent.Fail("memory_unavailable", "Memory service unavailable; continue without it.", false), nil
 	}
-	return agent.ToolResult{OK: true, Digest: digest(map[string]any{"ok": true, "memory": b.Text}), Summary: "Preferensi dimuat"}, nil
+	return agent.ToolResult{OK: true, Digest: digest(map[string]any{"ok": true, "memory": b.Text}), Summary: rc.T("Preferensi dimuat", "Preferences loaded")}, nil
 }

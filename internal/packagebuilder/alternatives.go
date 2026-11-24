@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/koraai/koraai/internal/domain"
+	"github.com/koraai/koraai/internal/locale"
 )
 
 // alternatives returns the ordered ways out when nothing fits the budget
@@ -43,7 +44,7 @@ func (b *builder) alternatives(p domain.Package, chosen combo, all []combo) []do
 			if saving > 0 {
 				out = append(out, domain.Alternative{
 					Kind:      "shift_dates",
-					Label:     fmt.Sprintf("Geser kedatangan ke %s (hemat sekitar %s)", best.f.arrival, rupiah(saving)),
+					Label:     b.t(fmt.Sprintf("Geser kedatangan ke %s (hemat sekitar %s)", best.f.arrival, rupiah(saving)), fmt.Sprintf("Arrive on %s instead (saves about %s)", best.f.arrival, rupiah(saving))),
 					SavingIDR: saving,
 					Value:     map[string]string{"arrival_date": best.f.arrival.String(), "return_date": best.f.returnDep.String()},
 				})
@@ -54,7 +55,7 @@ func (b *builder) alternatives(p domain.Package, chosen combo, all []combo) []do
 		if n, saving, ok := b.fewerNights(p, chosen, budget); ok {
 			out = append(out, domain.Alternative{
 				Kind:      "fewer_nights",
-				Label:     fmt.Sprintf("Kurangi jadi %d malam (hemat sekitar %s)", n, rupiah(saving)),
+				Label:     b.t(fmt.Sprintf("Kurangi jadi %d malam (hemat sekitar %s)", n, rupiah(saving)), fmt.Sprintf("Shorten to %d nights (saves about %s)", n, rupiah(saving))),
 				SavingIDR: saving,
 				Value:     n,
 			})
@@ -75,7 +76,7 @@ func (b *builder) alternatives(p domain.Package, chosen combo, all []combo) []do
 			saving := chosen.s.priceIDR - cheaper.s.priceIDR
 			out = append(out, domain.Alternative{
 				Kind:      "cheaper_area",
-				Label:     fmt.Sprintf("Menginap di area %s (hemat sekitar %s)", cheaper.s.area, rupiah(saving)),
+				Label:     b.t(fmt.Sprintf("Menginap di area %s (hemat sekitar %s)", cheaper.s.area, rupiah(saving)), fmt.Sprintf("Stay in %s (saves about %s)", cheaper.s.area, rupiah(saving))),
 				SavingIDR: saving,
 				Value:     cheaper.s.area,
 			})
@@ -92,7 +93,7 @@ func (b *builder) alternatives(p domain.Package, chosen combo, all []combo) []do
 		if d.TotalIDR <= budget {
 			out = append(out, domain.Alternative{
 				Kind:  "other_destination",
-				Label: fmt.Sprintf("Pertimbangkan %s (perkiraan total %s)", d.Label, rupiah(d.TotalIDR)),
+				Label: b.t(fmt.Sprintf("Pertimbangkan %s (perkiraan total %s)", d.Label, rupiah(d.TotalIDR)), fmt.Sprintf("Consider %s (estimated total %s)", d.Label, rupiah(d.TotalIDR))),
 				Value: d.Code,
 			})
 			break
@@ -103,7 +104,7 @@ func (b *builder) alternatives(p domain.Package, chosen combo, all []combo) []do
 	if needed > budget {
 		out = append(out, domain.Alternative{
 			Kind:  "add_funds",
-			Label: fmt.Sprintf("Butuh tambahan sekitar %s", rupiah(needed-budget)),
+			Label: b.t(fmt.Sprintf("Butuh tambahan sekitar %s", rupiah(needed-budget)), fmt.Sprintf("About %s more is needed", rupiah(needed-budget))),
 			Value: needed - budget,
 		})
 	}
@@ -135,22 +136,6 @@ func (b *builder) fewerNights(p domain.Package, c combo, budget int64) (int, int
 	return 0, 0, false
 }
 
-// rupiah formats an amount the Indonesian way: "Rp 1.250.000".
-func rupiah(v int64) string {
-	neg := v < 0
-	if neg {
-		v = -v
-	}
-	s := fmt.Sprintf("%d", v)
-	var out []byte
-	for i, ch := range []byte(s) {
-		if i > 0 && (len(s)-i)%3 == 0 {
-			out = append(out, '.')
-		}
-		out = append(out, ch)
-	}
-	if neg {
-		return "-Rp " + string(out)
-	}
-	return "Rp " + string(out)
-}
+// rupiah formats an amount in the display currency ("Rp 1.250.000" or
+// "$1,250"), the same way the narrator and the verifier do.
+func rupiah(v int64) string { return locale.Money(v) }

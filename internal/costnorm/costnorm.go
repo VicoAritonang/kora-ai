@@ -20,6 +20,7 @@ import (
 	"github.com/koraai/koraai/internal/packagebuilder"
 	"github.com/koraai/koraai/internal/platform"
 	"github.com/koraai/koraai/internal/ports"
+	"github.com/koraai/koraai/internal/reference"
 	"github.com/koraai/koraai/internal/store/postgres"
 )
 
@@ -51,6 +52,19 @@ func (s *Service) all(ctx context.Context, dest string) ([]domain.Norm, error) {
 	norms, err := s.DB.Q().ListNorms(ctx, dest)
 	if err != nil {
 		return nil, err
+	}
+	// A combined destination (Umrah: Makkah + Madinah) keeps its own meals,
+	// transfers and visa and borrows the attractions of its cities.
+	for _, src := range reference.NormSources(dest)[1:] {
+		more, err := s.DB.Q().ListNorms(ctx, src)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range more {
+			if n.Category == "attraction" {
+				norms = append(norms, n)
+			}
+		}
 	}
 	s.mu.Lock()
 	s.cache[dest] = cached{norms, time.Now()}
@@ -85,6 +99,10 @@ func (s *Service) ForTrip(ctx context.Context, dest string, on domain.Date) (pac
 			if at, _ := n.Details["airport_transfer"].(bool); at && out.AirportTransfer == nil {
 				nn := n
 				out.AirportTransfer = &nn
+			}
+			if ic, _ := n.Details["intercity"].(bool); ic && out.Intercity == nil {
+				nn := n
+				out.Intercity = &nn
 			}
 		case "visa":
 			if out.Visa == nil {
@@ -223,6 +241,19 @@ type FX struct {
 	Log      *slog.Logger
 	mu       sync.Mutex
 	mem      map[string]domain.FXQuote
+	pinned   map[string]int64 // currency → IDR per unit, fixed
+}
+
+// Pin fixes a currency's rate to idrPerUnit, so amounts in the display
+// currency round-trip exactly (a "$3,000" budget is shown as $3,000).
+// USD-pegged currencies follow it.
+func (f *FX) Pin(currency string, idrPerUnit int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.pinned == nil {
+		f.pinned = map[string]int64{}
+	}
+	f.pinned[currency] = idrPerUnit
 }
 
 // NewFX returns the FX service.
@@ -235,6 +266,20 @@ func (f *FX) ToIDR(ctx context.Context, currency string) (domain.FXQuote, error)
 	today := domain.DateOf(f.Clock.Now())
 	if currency == "IDR" {
 		return domain.Identity("IDR", today), nil
+	}
+	f.mu.Lock()
+	if v, ok := f.pinned[currency]; ok {
+		f.mu.Unlock()
+		return domain.FXQuote{Base: currency, Quote: "IDR", RateE8: v * domain.RateScale, Date: today, Source: "display rate (fixed)"}, nil
+	}
+	f.mu.Unlock()
+	if _, ok := domain.USDPegs[currency]; ok {
+		usd, err := f.ToIDR(ctx, "USD")
+		if err != nil {
+			return domain.FXQuote{}, err
+		}
+		q, _ := domain.Pegged(currency, usd)
+		return q, nil
 	}
 	key := currency + today.String()
 	f.mu.Lock()

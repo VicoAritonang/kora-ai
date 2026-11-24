@@ -38,8 +38,8 @@ func (t *SearchFlights) Spec() ports.ToolSpec {
 			"Do not use it to compare many dates: at most a few searches per run. Do not repeat identical arguments.",
 		Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["origin","destination","depart_date","return_date"],
  "properties":{
-  "origin":{"type":"string","description":"Origin city code from the trip request, e.g. JKT"},
-  "destination":{"type":"string","description":"Destination city code, e.g. OSA"},
+  "origin":{"type":"string","description":"Origin code from the trip request (city or airport code)"},
+  "destination":{"type":"string","description":"Destination code from the trip request"},
   "depart_date":{"type":"string","description":"YYYY-MM-DD, local departure date of the outbound flight"},
   "return_date":{"type":"string","description":"YYYY-MM-DD, local departure date of the return flight"},
   "max_stops":{"type":"integer","minimum":0,"maximum":2},
@@ -55,7 +55,7 @@ func (t *SearchFlights) Label(args json.RawMessage, rc *agent.RunContext) string
 	d, _ := reference.DestinationCity(strings.ToUpper(a.Destination))
 	dep, _ := domain.ParseDate(a.DepartDate)
 	ret, _ := domain.ParseDate(a.ReturnDate)
-	return fmt.Sprintf("Mencari penerbangan %s–%s (%s – %s)", orCode(o.Label, a.Origin), orCode(d.Label, a.Destination), shortDate(dep), shortDate(ret))
+	return fmt.Sprintf(rc.T("Mencari penerbangan %s–%s (%s – %s)", "Searching flights %s–%s (%s – %s)"), orCode(o.Label, a.Origin), orCode(d.Label, a.Destination), shortDate(rc, dep), shortDate(rc, ret))
 }
 
 func orCode(label, code string) string {
@@ -118,7 +118,7 @@ func (t *SearchFlights) Execute(ctx context.Context, raw json.RawMessage, rc *ag
 		case errors.Is(err, ports.ErrInvalidQuery):
 			return agent.Fail("invalid_query", "The supplier rejected the query: "+trimErr(err), false), nil
 		case err != nil:
-			rc.AddNotice("flight_supplier_down", "Pencarian penerbangan sedang bermasalah; harga penerbangan memakai estimasi berlabel.")
+			rc.AddNotice("flight_supplier_down", rc.T("Pencarian penerbangan sedang bermasalah; harga penerbangan memakai estimasi berlabel.", "Flight search is having trouble; flight prices use labelled estimates."))
 			return t.estimate(ctx, rc, raw, dep, ret, "supplier_unavailable"), nil
 		}
 		for i := range res {
@@ -185,7 +185,7 @@ func (t *SearchFlights) Execute(ctx context.Context, raw json.RawMessage, rc *ag
 	dig := digest(out)
 	art := t.d.artifact(ctx, rc, t.Name(), json.RawMessage(raw), offers, dig)
 	return agent.ToolResult{OK: len(rows) > 0, Code: code, Digest: dig, ArtifactID: art, CacheHit: cacheHit,
-		Summary: fmt.Sprintf("%d penerbangan ditemukan", len(offers))}, nil
+		Summary: fmt.Sprintf(rc.T("%d penerbangan ditemukan", "%d flights found"), len(offers))}, nil
 }
 
 // estimate falls back to the cost index and labels the result (FR-14, NFR-12).
@@ -196,7 +196,7 @@ func (t *SearchFlights) estimate(ctx context.Context, rc *agent.RunContext, raw 
 		liveFrom := ret.AddDays(-t.d.Window)
 		out["hint"] = "Airlines do not sell these dates yet. Do not search again; packages will use a labeled estimate."
 		out["live_prices_from"] = liveFrom.String()
-		rc.AddNotice("out_of_booking_window", fmt.Sprintf("Tiket untuk tanggal ini belum dijual maskapai; harga penerbangan memakai estimasi. Harga live diperkirakan tersedia mulai %s.", liveFrom))
+		rc.AddNotice("out_of_booking_window", fmt.Sprintf(rc.T("Tiket untuk tanggal ini belum dijual maskapai; harga penerbangan memakai estimasi. Harga live diperkirakan tersedia mulai %s.", "Airlines do not sell these dates yet; flight prices are estimates. Live prices should be available from %s."), liveFrom))
 	} else {
 		out["hint"] = "Flight supplier unavailable. Do not retry; packages will use a labeled estimate."
 	}
@@ -213,7 +213,7 @@ func (t *SearchFlights) estimate(ctx context.Context, rc *agent.RunContext, raw 
 	}
 	dig := digest(out)
 	art := t.d.artifact(ctx, rc, t.Name(), json.RawMessage(raw), out, dig)
-	return agent.ToolResult{OK: false, Code: code, Digest: dig, ArtifactID: art, Summary: "Harga live belum tersedia; memakai estimasi"}
+	return agent.ToolResult{OK: false, Code: code, Digest: dig, ArtifactID: art, Summary: rc.T("Harga live belum tersedia; memakai estimasi", "No live prices yet; using estimates")}
 }
 
 func destCode(r domain.TripRequest) string {

@@ -31,6 +31,20 @@ func (t Tier) NormTier() string {
 	return "sedang"
 }
 
+// LabelIn returns the display name in lang ("id" or "en").
+func (t Tier) LabelIn(lang string) string {
+	if lang == "id" {
+		return t.Label()
+	}
+	switch t {
+	case TierHemat:
+		return "Budget"
+	case TierNyaman:
+		return "Comfort"
+	}
+	return "Balanced"
+}
+
 // Label returns the Indonesian display name.
 func (t Tier) Label() string {
 	switch t {

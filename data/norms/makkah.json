@@ -1,0 +1,474 @@
+{
+ "destination_code": "MAK",
+ "status": "draft_unverified",
+ "source_label": "DRAFT Rihla (not yet verified by a curator) — compiled 16 Nov 2026",
+ "verified_at": "2026-11-16",
+ "note": "Draft values so the Saudi market runs end to end in the sandbox. A curator must verify every row and replace source_label/verified_at before real use.",
+ "norms": [
+  {
+   "key": "meal.hemat",
+   "category": "meal",
+   "tier": "hemat",
+   "label": "Simple meal (Pakistani/Indian/Indonesian canteen, shawarma, food court)",
+   "unit": "per_meal",
+   "amount": 2200,
+   "currency": "SAR",
+   "child_factor": 0.6
+  },
+  {
+   "key": "meal.sedang",
+   "category": "meal",
+   "tier": "sedang",
+   "label": "Restaurant meal (Arabic mandi/kabsa, hotel-area restaurant)",
+   "unit": "per_meal",
+   "amount": 5000,
+   "currency": "SAR",
+   "child_factor": 0.6
+  },
+  {
+   "key": "meal.nyaman",
+   "category": "meal",
+   "tier": "nyaman",
+   "label": "Hotel buffet or fine dining",
+   "unit": "per_meal",
+   "amount": 14000,
+   "currency": "SAR",
+   "child_factor": 0.6
+  },
+  {
+   "key": "local.hemat",
+   "category": "local_transport_daily",
+   "tier": "hemat",
+   "label": "Daily local transport (walking, hotel shuttle, Makkah bus)",
+   "unit": "per_day",
+   "amount": 1000,
+   "currency": "SAR",
+   "child_factor": 0.5
+  },
+  {
+   "key": "local.sedang",
+   "category": "local_transport_daily",
+   "tier": "sedang",
+   "label": "Daily local transport (taxi or ride-hailing a few times)",
+   "unit": "per_day",
+   "amount": 4500,
+   "currency": "SAR",
+   "child_factor": 0.5
+  },
+  {
+   "key": "local.nyaman",
+   "category": "local_transport_daily",
+   "tier": "nyaman",
+   "label": "Daily local transport (private car with driver, part-day)",
+   "unit": "per_day",
+   "amount": 16000,
+   "currency": "SAR",
+   "child_factor": 0.5
+  },
+  {
+   "key": "link.jed-makkah",
+   "category": "transport_link",
+   "label": "Jeddah Airport → Makkah hotel (Haramain train + taxi)",
+   "unit": "per_ride",
+   "amount": 9500,
+   "currency": "SAR",
+   "child_factor": 0.5,
+   "details": {
+    "from": "JED",
+    "to": "Makkah",
+    "minutes": 100,
+    "airport_transfer": true
+   }
+  },
+  {
+   "key": "link.makkah-taif",
+   "category": "transport_link",
+   "label": "Makkah → Taif by car (one way)",
+   "unit": "per_ride",
+   "amount": 18000,
+   "currency": "SAR",
+   "child_factor": 1,
+   "details": {
+    "from": "Makkah",
+    "to": "Taif",
+    "minutes": 90
+   }
+  },
+  {
+   "key": "visa.evisa",
+   "category": "visa",
+   "label": "Saudi visa allowing Umrah (tourist eVisa or Umrah visa, incl. mandatory health insurance)",
+   "unit": "per_person",
+   "amount": 53500,
+   "currency": "SAR",
+   "child_factor": 1,
+   "details": {
+    "requires": "passport valid 6+ months; eligibility and fee depend on nationality",
+    "check_official": "https://visa.mofa.gov.sa"
+   }
+  },
+  {
+   "key": "att.umrah",
+   "category": "attraction",
+   "label": "Perform Umrah at Masjid al-Haram (tawaf and sa'i)",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "umrah",
+     "mosque",
+     "free",
+     "elderly_friendly"
+    ],
+    "area": "Haram",
+    "minutes": 240,
+    "note": "Wheelchairs and golf carts are available for elderly pilgrims on the upper floors"
+   }
+  },
+  {
+   "key": "att.haram-prayers",
+   "category": "attraction",
+   "label": "Congregational prayers at Masjid al-Haram",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "mosque",
+     "free",
+     "elderly_friendly"
+    ],
+    "area": "Haram",
+    "minutes": 120
+   }
+  },
+  {
+   "key": "att.night-tawaf",
+   "category": "attraction",
+   "label": "Late-night tawaf in the quieter hours",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "umrah",
+     "mosque",
+     "night",
+     "free"
+    ],
+    "area": "Haram",
+    "minutes": 120
+   }
+  },
+  {
+   "key": "att.jabal-nour",
+   "category": "attraction",
+   "label": "Jabal al-Nour and the Cave of Hira (hike)",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "ziyarah",
+     "history",
+     "hiking",
+     "mountain",
+     "free"
+    ],
+    "area": "Jabal al-Nour",
+    "minutes": 180,
+    "note": "Steep 1–2 hour climb; go after Fajr and carry water"
+   }
+  },
+  {
+   "key": "att.jabal-thawr",
+   "category": "attraction",
+   "label": "Jabal Thawr (Cave of Thawr), seen from the foot of the mountain",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "ziyarah",
+     "history",
+     "mountain",
+     "free"
+    ],
+    "area": "Jabal Thawr",
+    "minutes": 90
+   }
+  },
+  {
+   "key": "att.mashair-tour",
+   "category": "attraction",
+   "label": "Mina, Muzdalifah and Arafat (Jabal al-Rahmah) ziyarah tour by bus",
+   "unit": "per_person",
+   "amount": 6000,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "ziyarah",
+     "history",
+     "elderly_friendly",
+     "family"
+    ],
+    "area": "Mashair",
+    "minutes": 180
+   },
+   "child_factor": 0.5
+  },
+  {
+   "key": "att.masjid-aisha",
+   "category": "attraction",
+   "label": "Masjid Aisha at Tan'im — miqat for an extra Umrah",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "umrah",
+     "mosque",
+     "free"
+    ],
+    "area": "Tan'im",
+    "minutes": 90
+   }
+  },
+  {
+   "key": "att.jannat-al-mualla",
+   "category": "attraction",
+   "label": "Jannat al-Mu'alla cemetery (visit at the gate)",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "ziyarah",
+     "history",
+     "free"
+    ],
+    "area": "Al-Hajun",
+    "minutes": 45
+   }
+  },
+  {
+   "key": "att.masjid-jinn",
+   "category": "attraction",
+   "label": "Masjid al-Jinn and Masjid al-Rayah",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "mosque",
+     "history",
+     "free"
+    ],
+    "area": "Al-Hajun",
+    "minutes": 45
+   }
+  },
+  {
+   "key": "att.two-holy-mosques-exhibition",
+   "category": "attraction",
+   "label": "Exhibition of the Two Holy Mosques Architecture (Umm al-Joud)",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "museum",
+     "history",
+     "family",
+     "indoor",
+     "free"
+    ],
+    "area": "Umm al-Joud",
+    "minutes": 90
+   }
+  },
+  {
+   "key": "att.kiswa-complex",
+   "category": "attraction",
+   "label": "King Abdulaziz Complex for the Holy Kaaba Kiswa",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "museum",
+     "culture",
+     "indoor",
+     "free"
+    ],
+    "area": "Umm al-Joud",
+    "minutes": 90,
+    "note": "Visits by appointment; groups usually arranged through the hotel or agent"
+   }
+  },
+  {
+   "key": "att.clock-tower-museum",
+   "category": "attraction",
+   "label": "Clock Tower Museum and observation floors",
+   "unit": "per_person",
+   "amount": 7500,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "museum",
+     "view",
+     "family",
+     "indoor"
+    ],
+    "area": "Clock Tower",
+    "minutes": 90
+   },
+   "child_factor": 0.5
+  },
+  {
+   "key": "att.hira-cultural-district",
+   "category": "attraction",
+   "label": "Hira Cultural District — Revelation Exhibition",
+   "unit": "per_person",
+   "amount": 4000,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "museum",
+     "history",
+     "family",
+     "indoor"
+    ],
+    "area": "Jabal al-Nour",
+    "minutes": 120
+   },
+   "child_factor": 0.5
+  },
+  {
+   "key": "att.quran-circles",
+   "category": "attraction",
+   "label": "Quran study circle at the Haram",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "mosque",
+     "free"
+    ],
+    "area": "Haram",
+    "minutes": 60
+   }
+  },
+  {
+   "key": "att.makkah-souq",
+   "category": "attraction",
+   "label": "Dates, perfume and souvenir souq near the Haram",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "shopping",
+     "market",
+     "food",
+     "free"
+    ],
+    "area": "Ajyad",
+    "minutes": 90
+   }
+  },
+  {
+   "key": "att.clock-tower-mall",
+   "category": "attraction",
+   "label": "Clock Tower mall and food court",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "shopping",
+     "food",
+     "family",
+     "indoor",
+     "free"
+    ],
+    "area": "Clock Tower",
+    "minutes": 90
+   }
+  },
+  {
+   "key": "att.zamzam-well-exhibit",
+   "category": "attraction",
+   "label": "Zamzam water history display and Zamzam collection points",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "history",
+     "free"
+    ],
+    "area": "Haram",
+    "minutes": 30
+   }
+  },
+  {
+   "key": "att.taif-day-trip",
+   "category": "attraction",
+   "label": "Taif day trip: rose farms, Al-Hada mountain road and cable car",
+   "unit": "per_person",
+   "amount": 25000,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "day_trip",
+     "nature",
+     "mountain",
+     "family"
+    ],
+    "area": "Taif",
+    "minutes": 480,
+    "note": "Cooler mountain air; rose harvest in March–April"
+   },
+   "child_factor": 0.6
+  },
+  {
+   "key": "att.taif-shafa",
+   "category": "attraction",
+   "label": "Al-Shafa highlands and fruit farms (Taif)",
+   "unit": "per_person",
+   "amount": 12000,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "day_trip",
+     "nature",
+     "mountain"
+    ],
+    "area": "Taif",
+    "minutes": 300
+   },
+   "child_factor": 0.5
+  },
+  {
+   "key": "att.makkah-route-walk",
+   "category": "attraction",
+   "label": "Evening walk on the King Abdulaziz Gate plaza",
+   "unit": "per_person",
+   "amount": 0,
+   "currency": "SAR",
+   "details": {
+    "tags": [
+     "walk",
+     "night",
+     "free",
+     "family"
+    ],
+    "area": "Haram",
+    "minutes": 60
+   }
+  }
+ ]
+}

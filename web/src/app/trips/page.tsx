@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { api, type ConversationSummary } from "@/lib/api/client";
 import { date, money } from "@/lib/format";
 import { sceneFor } from "@/lib/journeys";
+import { scenes } from "@/lib/market";
 import { useT } from "@/i18n";
 import { Kicker, Reveal, Spinner } from "@/components/ui";
 import { Scene } from "@/components/scene/Scene";
@@ -34,7 +35,7 @@ export default function TripsPage() {
   return (
     <>
       <section className="relative h-[46vh] min-h-[360px] overflow-hidden bg-night text-white">
-        <Scene variant="osaka" time="night" />
+        <Scene variant={scenes.trips} time="night" />
         <div className="absolute inset-0 bg-gradient-to-b from-night/30 to-paper" />
         <div className="relative mx-auto flex h-full max-w-7xl flex-col justify-center px-4 pt-16 md:px-8">
           <Reveal>

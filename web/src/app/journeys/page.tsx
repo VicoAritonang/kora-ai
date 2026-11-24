@@ -8,15 +8,16 @@ import { JourneyCard } from "@/features/journeys/JourneyCard";
 import { useJourneys } from "@/features/journeys/useJourneys";
 import { useLaunchKora } from "@/features/orb/useLaunch";
 import { useTimedNudge } from "@/features/orb/useNudge";
+import { destinations, scenes } from "@/lib/market";
 
-const filters = ["all", "OSA", "UKY", "TYO"] as const;
-const names: Record<string, string> = { OSA: "Osaka", UKY: "Kyoto", TYO: "Tokyo" };
+const filters = ["all", ...destinations.map((d) => d.code)];
+const names: Record<string, string> = Object.fromEntries(destinations.map((d) => [d.code, d.name]));
 
 export default function JourneysPage() {
   const t = useT();
   const launch = useLaunchKora();
   const journeys = useJourneys();
-  const [f, setF] = useState<(typeof filters)[number]>("all");
+  const [f, setF] = useState<string>("all");
   const list = journeys.filter((j) => f === "all" || j.code === f);
   useTimedNudge(
     {
@@ -32,7 +33,7 @@ export default function JourneysPage() {
   return (
     <>
       <section className="relative h-[62vh] min-h-[460px] overflow-hidden bg-night text-white">
-        <Scene variant="fuji" time="dawn" petals />
+        <Scene variant={scenes.journeys} time="dawn" petals />
         <div className="absolute inset-0 bg-gradient-to-b from-night/40 via-transparent to-paper" />
         <div className="relative mx-auto flex h-full max-w-7xl flex-col justify-center px-4 pt-16 md:px-8">
           <Reveal>

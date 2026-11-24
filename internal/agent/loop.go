@@ -27,8 +27,8 @@ type LoopInput struct {
 	Effort    string
 	// Policy and Decision enable auto effort: one escalation after a
 	// verified tool failure (research: start low, escalate once on failure).
-	Policy   *EffortPolicy
-	Decision Decision
+	Policy    *EffortPolicy
+	Decision  Decision
 	CacheKey  string
 	PromptVer string
 	// Prefill are tool calls the pipeline already ran (prefetch); the
@@ -328,9 +328,9 @@ func runTool(ctx context.Context, in LoopInput, c ports.ToolCall, repeat int) (s
 	summary := result.Summary
 	if summary == "" {
 		if result.OK {
-			summary = "Selesai"
+			summary = rc.T("Selesai", "Done")
 		} else {
-			summary = "Tidak berhasil; dilanjutkan dengan data yang ada"
+			summary = rc.T("Tidak berhasil; dilanjutkan dengan data yang ada", "Did not work; continuing with what we have")
 		}
 	}
 	rc.Emitter.Emit(ctx, "tool.finished", true, "agent_loop", map[string]any{"tool": c.Name, "ok": result.OK, "summary": summary}, nil)

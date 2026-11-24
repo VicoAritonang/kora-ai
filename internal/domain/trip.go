@@ -64,10 +64,10 @@ func (p Pax) Validate() error {
 
 // Season names.
 const (
-	SeasonSpring = "spring"
-	SeasonSummer = "summer"
-	SeasonAutumn = "autumn"
-	SeasonWinter = "winter"
+	SeasonSpring  = "spring"
+	SeasonSummer  = "summer"
+	SeasonAutumn  = "autumn"
+	SeasonWinter  = "winter"
 	SeasonYearEnd = "year_end"
 )
 
@@ -119,6 +119,11 @@ func SeasonRange(season string, year int) (Date, Date, error) {
 		return Date{year, time.December, 1}, Date{year + 1, time.February, 1}.AddDays(27), nil
 	case SeasonYearEnd:
 		return Date{year, time.December, 15}, Date{year + 1, time.January, 5}, nil
+	case SeasonRamadan:
+		if from, to, ok := RamadanRange(year); ok {
+			return from, to, nil
+		}
+		return Date{}, Date{}, fmt.Errorf("ramadan %d is not in the calendar table", year)
 	}
 	return Date{}, Date{}, fmt.Errorf("unknown season %q", season)
 }
@@ -130,6 +135,9 @@ func NextSeasonYear(season string, today Date) int {
 	for y := today.Year - 1; y <= today.Year+2; y++ {
 		_, end, err := SeasonRange(season, y)
 		if err != nil {
+			if season == SeasonRamadan {
+				continue
+			}
 			return today.Year
 		}
 		if !end.Before(today.AddDays(21)) {

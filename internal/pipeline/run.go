@@ -168,7 +168,7 @@ func (r *Runner) finishShort(ctx context.Context, st *runState, text string) err
 }
 
 func (r *Runner) finishClarification(ctx context.Context, st *runState) error {
-	question, options := clarifyQuestion(st.lang())
+	question, options := clarifyQuestion(st.lang(), st.clarifyMissing)
 	st.clarification = question
 	st.emit(ctx, "clarification", true, "clarify", map[string]any{"question": question, "options": options}, nil)
 	st.state.LastTurnClarified = true
@@ -198,7 +198,7 @@ func (r *Runner) finish(ctx context.Context, st *runState, text string, blocks m
 		_ = q.SaveGuardSession(ctx, st.in.ConversationID, st.guardSession)
 	}
 	if st.req.Destination != nil && st.route.Intent == domain.IntentPlanTrip {
-		_ = q.SetTitleIfEmpty(ctx, st.in.ConversationID, st.req.Destination.Label+" · "+windowLabel(st.req.Window))
+		_ = q.SetTitleIfEmpty(ctx, st.in.ConversationID, st.req.Destination.Label+" · "+windowLabel(st.lang(), st.req.Window))
 	} else if st.route.Intent == domain.IntentBudgetToDestination && st.req.BudgetIDR != nil {
 		_ = q.SetTitleIfEmpty(ctx, st.in.ConversationID, "Budget "+shortJuta(*st.req.BudgetIDR)+" · ide destinasi")
 	}

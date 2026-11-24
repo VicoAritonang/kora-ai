@@ -55,24 +55,24 @@ type Cache interface {
 
 // Deps are the dependencies shared by all tools.
 type Deps struct {
-	Store       Store
-	Flights     ports.FlightSupplier
-	Stays       ports.StaySupplier
-	Activities  ports.ActivitySupplier // optional (Phase 2)
-	FX          Converter
-	Index       PriceIndex
-	Attractions Attractions
-	Persona     ports.PersonaKnowledge
-	Memory      ports.UserMemory
-	MemoryOn    bool
-	Researcher  ports.ModelProvider
+	Store         Store
+	Flights       ports.FlightSupplier
+	Stays         ports.StaySupplier
+	Activities    ports.ActivitySupplier // optional (Phase 2)
+	FX            Converter
+	Index         PriceIndex
+	Attractions   Attractions
+	Persona       ports.PersonaKnowledge
+	Memory        ports.UserMemory
+	MemoryOn      bool
+	Researcher    ports.ModelProvider
 	ResearchModel string
-	Cache       Cache
-	Clock       platform.Clock
-	Limits      agent.Limits
-	Policy      packagebuilder.Policy
-	Window      int // supplier sales window in days
-	Areas       func(dest string) []string
+	Cache         Cache
+	Clock         platform.Clock
+	Limits        agent.Limits
+	Policy        packagebuilder.Policy
+	Window        int // supplier sales window in days
+	Areas         func(dest string) []string
 }
 
 // cacheMargin is the validity a cached offer must still have when served, so
@@ -127,11 +127,16 @@ func sanitize(s string, n int) string {
 	return s
 }
 
-func shortDate(d domain.Date) string {
+var (
+	shortMonthsID = []string{"", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"}
+	shortMonthsEN = []string{"", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
+)
+
+func shortDate(rc *agent.RunContext, d domain.Date) string {
 	if d.IsZero() {
 		return ""
 	}
-	return fmt.Sprintf("%d %s", d.Day, []string{"", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"}[d.Month])
+	return fmt.Sprintf("%d %s", d.Day, rc.T(shortMonthsID[d.Month], shortMonthsEN[d.Month]))
 }
 
 func (d *Deps) artifact(ctx context.Context, rc *agent.RunContext, tool string, args, result any, dig string) uuid.UUID {

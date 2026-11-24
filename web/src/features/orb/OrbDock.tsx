@@ -8,6 +8,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { useLocale, useT } from "@/i18n";
 import { Orb } from "./Orb";
 import { useOrb, type OrbMode } from "./store";
+import { AGENT } from "@/lib/market";
 
 export function OrbDock({ mode, caption, panel }: { mode: OrbMode; caption?: string | null; panel: ReactNode }) {
   const t = useT();
@@ -56,7 +57,7 @@ export function OrbDock({ mode, caption, panel }: { mode: OrbMode; caption?: str
                 <Orb mode={shown} size={40} />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="font-display text-lg font-semibold leading-tight">Kora</p>
+                <p className="font-display text-lg font-semibold leading-tight">{AGENT}</p>
                 <AnimatePresence mode="wait">
                   <motion.p
                     key={caption ?? "ready"}
@@ -98,7 +99,7 @@ export function OrbDock({ mode, caption, panel }: { mode: OrbMode; caption?: str
                   <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
                 </svg>
               </button>
-              <p className="mb-1 text-[11px] font-bold uppercase tracking-[.18em] text-brand">Kora</p>
+              <p className="mb-1 text-[11px] font-bold uppercase tracking-[.18em] text-brand">{AGENT}</p>
               <Typed text={nudge.text} />
               {nudge.chips && nudge.chips.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-1.5">
