@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MotionConfig, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, bootstrap } from "@/lib/api/client";
+import { api, API_URL, bootstrap } from "@/lib/api/client";
 import { I18nProvider, useLocale, useT, type Locale } from "@/i18n";
 import { Orb } from "@/features/orb/Orb";
 import { AGENT } from "@/lib/market";
@@ -31,7 +31,7 @@ function Session({ children }: { children: ReactNode }) {
         <div className="flex flex-col items-center">
           <Orb size={64} />
           <p className="mt-5 font-display text-2xl font-semibold">{t.server.unreachable}</p>
-          <p className="mt-2 text-sm text-white/60">{t.server.check(process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080")}</p>
+          <p className="mt-2 text-sm text-white/60">{t.server.check(API_URL)}</p>
           <button onClick={() => me.refetch()} className="mt-6 rounded-full bg-brand px-5 py-2 text-sm font-semibold">
             {t.retry}
           </button>

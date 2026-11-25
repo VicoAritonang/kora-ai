@@ -11,10 +11,12 @@ import type { ExploreAction, ExploreCity, ExploreHotel, ExplorePlace, ExplorePoi
 import { buildCity, type BuildingInfo, type CityGeo, type CityModel } from "./city";
 import { CompanionOrb } from "./companion3d";
 import { DEM } from "./dem";
-import { marbleMaterial, routeMaterial, sharedUniforms, terrainMaterial, type Shared } from "./materials";
+import { routeMaterial, sharedUniforms, terrainMaterial, type Shared } from "./materials";
 import { buildModel, NIGHT_GLOW, palette, type Built, type Palette } from "./models";
 import { Sky, type TimeOfDay } from "./sky";
 import { drape, ribbon, Terrain } from "./terrain";
+import { buildNabawi, type NabawiModel } from "./nabawi";
+import { nabawiSite, type NabawiSite } from "./nabawi/site";
 
 export type Zoom = "wide" | "close" | "street";
 export type WorldCallbacks = { onSelect: (id: string | null) => void; onReady?: () => void };
@@ -73,6 +75,12 @@ export class World {
   private down: { x: number; y: number } | null = null;
   private readonly ray = new THREE.Raycaster();
   private buildToken = 0;
+  private nabawi: NabawiModel | null = null;
+  private site: NabawiSite | null = null;
+  private pmrem: THREE.PMREMGenerator | null = null;
+  private envTarget: THREE.RenderTarget | null = null;
+  private envDirty = true;
+  private envBusy = false;
 
   private constructor(
     private readonly host: HTMLElement,
@@ -84,6 +92,9 @@ export class World {
     this.backend = (renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend ? "WebGPU" : "WebGL2";
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    // Sun shadows, fitted to the view each frame (see fitShadow).
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMappingExposure = 1.05;
     renderer.domElement.className = "absolute inset-0 h-full w-full touch-none";
     host.appendChild(renderer.domElement);
@@ -172,7 +183,21 @@ export class World {
     const places = p.places.filter((x) => x.city === city.id);
     const osm = !!geo && geo.buildings.length > 0;
 
-    this.cityGroup.add(t.mesh(terrainMaterial(this.u), region ? 240 : 440));
+    // Madinah: the Prophet's Mosque is drawn by its own module on a level
+    // precinct; the generic city skips what it replaces.
+    this.site = null;
+    if (osm && geo && city.id === "MED") {
+      const mp = places.find((x) => x.id === city.mosque);
+      const site = mp ? nabawiSite(geo, t, t.frame.xz(mp.lat, mp.lon)) : null;
+      if (site) {
+        const pz = site.plaza;
+        t.flatten({ x0: pz.x0 - 30, x1: pz.x1 + 30, z0: pz.z0 - 30, z1: pz.z1 + 30, y: site.y - 0.3, blend: 140 });
+        this.site = site;
+      }
+    }
+    const terrainMesh = t.mesh(terrainMaterial(this.u), region ? 240 : 440);
+    terrainMesh.receiveShadow = true;
+    this.cityGroup.add(terrainMesh);
     if (city.coast?.length) {
       const sea = new THREE.Mesh(
         new THREE.PlaneGeometry(city.extent * 2.4, city.extent * 2.4).rotateX(-Math.PI / 2),
@@ -182,8 +207,21 @@ export class World {
       this.cityGroup.add(sea);
     }
     if (osm && geo) {
-      this.model = buildCity(geo, t, this.u);
+      const st = this.site;
+      const inPlaza = (pts: [number, number][]) =>
+        !!st && pts.every(([x, z]) => x > st.plaza.x0 && x < st.plaza.x1 && z > st.plaza.z0 && z < st.plaza.z1);
+      this.model = buildCity(geo, t, this.u, st ? { building: (i) => st.skip.has(i), road: inPlaza, area: inPlaza } : {});
+      this.model.group.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        m.receiveShadow = true;
+        m.castShadow = m.name !== "roads" && !(m.material as THREE.Material).polygonOffset;
+      });
       this.cityGroup.add(this.model.group);
+    }
+    if (this.site) {
+      this.nabawi = buildNabawi(this.site, this.u);
+      this.cityGroup.add(this.nabawi.group);
     }
     // The Haramain railway (and, in the overview, the main roads).
     for (const r of city.roads) {
@@ -208,13 +246,28 @@ export class World {
       const top = Math.max(built?.top ?? 20, osm && pl.height ? pl.height : 0);
       this.landmarks.set(pl.id, { place: pl, built, base: new THREE.Vector3(x, ground, z), anchor: new THREE.Vector3(x, ground + top, z) });
     }
-    if (osm && city.id === "MED") this.nabawiExtras(t, places);
+    // The Green Dome's label sits on the dome itself.
+    const gdl = this.landmarks.get("green-dome");
+    if (gdl && this.nabawi && this.site) {
+      if (gdl.built) this.cityGroup.remove(gdl.built.group);
+      // An empty stand-in: its size frames the camera and the selection
+      // ring, which lies on the roof around the dome.
+      gdl.built = { group: new THREE.Group(), top: this.nabawi.greenDomeTop.y - this.site.y, size: 80 };
+      gdl.anchor.copy(this.nabawi.greenDomeTop);
+      gdl.base.set(this.site.greenDome[0], this.site.y + this.site.roof, this.site.greenDome[1]);
+    }
 
     this.buildSpots(city.id, t);
     this.buildLabels(places);
 
     this.sky = new Sky(1);
     this.scene.add(this.sky.dome, this.sky.stars, this.sky.sun, this.sky.sun.target, this.sky.hemi);
+    const sun = this.sky.sun;
+    sun.castShadow = !region;
+    sun.shadow.mapSize.set(4096, 4096);
+    sun.shadow.bias = -0.00025;
+    sun.shadow.normalBias = 0.6;
+    this.envDirty = true;
     this.scene.fog = new THREE.Fog("#e8dfcd", city.extent, city.extent * 3);
     this.sky.set(time, true);
 
@@ -232,72 +285,6 @@ export class World {
   private inOsm(geo: CityGeo, x: number, z: number) {
     // The OSM extract covers about 3 km around the main mosque.
     return Math.abs(x) < 3200 && Math.abs(z) < 4800 && geo.buildings.length > 0;
-  }
-
-  /** Madinah: umbrellas on the plazas around the real outline, and the Green Dome. */
-  private nabawiExtras(t: Terrain, places: ExplorePlace[]) {
-    const outline = this.model?.mainOutline;
-    if (!outline) return;
-    const xs = outline.map((p) => p[0]);
-    const zs = outline.map((p) => p[1]);
-    const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
-    const inside = (x: number, z: number) => {
-      let c = false;
-      for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
-        const [xi, zi] = outline[i]!;
-        const [xj, zj] = outline[j]!;
-        if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
-      }
-      return c;
-    };
-    const spots: [number, number][] = [];
-    for (let x = x0 - 130; x <= x1 + 130; x += 26) {
-      for (let z = z0 - 130; z <= z1 + 130; z += 26) {
-        if (inside(x, z)) continue;
-        const nearEdge = x > x0 - 125 && x < x1 + 125 && z > z0 - 125 && z < z1 + 125;
-        if (nearEdge) spots.push([x, z]);
-      }
-    }
-    const plaza = new THREE.Mesh(
-      new THREE.PlaneGeometry(x1 - x0 + 280, z1 - z0 + 280).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardNodeMaterial({ color: "#f1eee6", roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-    );
-    plaza.position.set((x0 + x1) / 2, t.surface((x0 + x1) / 2, (z0 + z1) / 2) + 0.2, (z0 + z1) / 2);
-    this.cityGroup.add(plaza);
-    const poleG = new THREE.CylinderGeometry(0.5, 0.6, 14, 6).translate(0, 7, 0);
-    const canopyG = new THREE.ConeGeometry(17, 4, 4, 1).rotateY(Math.PI / 4).rotateX(Math.PI).translate(0, 16, 0);
-    const poles = new THREE.InstancedMesh(poleG, this.pal.marble, spots.length);
-    const canopies = new THREE.InstancedMesh(canopyG, this.pal.tent, spots.length);
-    const m4 = new THREE.Matrix4();
-    const ground = spots.map(([x, z]) => t.surface(x, z));
-    spots.forEach(([x, z], i) => {
-      poles.setMatrixAt(i, m4.makeTranslation(x, ground[i]!, z));
-      canopies.setMatrixAt(i, m4.makeTranslation(x, ground[i]!, z));
-    });
-    this.cityGroup.add(poles, canopies);
-    let open = 1;
-    const tick: Built["tick"] = (_t, _n, day) => {
-      if (Math.abs(open - day) < 0.002) return;
-      open += (day - open) * 0.05;
-      const s = 0.12 + 0.88 * open;
-      spots.forEach(([x, z], i) => canopies.setMatrixAt(i, m4.makeScale(s, 1, s).setPosition(x, ground[i]!, z)));
-      canopies.instanceMatrix.needsUpdate = true;
-    };
-    const gd = places.find((p) => p.id === "green-dome");
-    const group = new THREE.Group();
-    if (gd) {
-      const [x, z] = t.frame.xz(gd.lat, gd.lon);
-      const y = t.surface(x, z) + 14;
-      const green = marbleMaterial(this.u, "#2f8f5b");
-      const drum = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 6, 20).translate(0, 3, 0), green);
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(9.5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.25, 1).translate(0, 6, 0), green);
-      const fin = new THREE.Mesh(new THREE.ConeGeometry(1, 7, 8).translate(0, 21, 0), this.pal.gold);
-      group.add(drum, dome, fin);
-      group.position.set(x, y, z);
-      group.traverse((o) => (o.userData.id = "green-dome"));
-      this.cityGroup.add(group);
-    }
-    this.landmarks.set("__umbrellas", { place: places[0]!, built: { group, top: 0, size: 0, tick }, base: new THREE.Vector3(), anchor: new THREE.Vector3() });
   }
 
   /** Real hotels and places: pins and their labels. */
@@ -389,6 +376,8 @@ export class World {
   private clearCity() {
     this.model?.dispose();
     this.model = null;
+    this.nabawi?.dispose();
+    this.nabawi = null;
     this.cityGroup.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     this.scene.remove(this.cityGroup);
     this.cityGroup = new THREE.Group();
@@ -410,6 +399,7 @@ export class World {
 
   setTime(t: TimeOfDay) {
     this.sky?.set(t);
+    this.envDirty = true;
   }
   setThinking(on: boolean) {
     this.orb.thinking = on;
@@ -669,6 +659,9 @@ export class World {
       for (const k of NIGHT_GLOW) (this.pal[k] as THREE.MeshStandardMaterial).emissiveIntensity = this.sky.night * (k === "clock" ? 1.2 : 0.55);
       this.renderer.toneMappingExposure = 1.05 - this.sky.night * 0.2;
       if (this.bloomStrength) this.bloomStrength.value = 0.12 + this.sky.night * 0.55;
+      this.fitShadow(d);
+      this.updateEnvironment();
+      this.nabawi?.update(dt, this.sky.night, this.sky.day);
     }
     this.u.time.value = this.time;
     if (this.radiusAnim) {
@@ -684,6 +677,60 @@ export class World {
     this.orb.update(dt, this.camera);
     this.updatePins();
     this.updateLabels();
+  }
+
+  /** Fits the sun's shadow box to what the camera sees, snapped to whole
+   * shadow-map texels so edges do not crawl while the view moves. */
+  private fitShadow(camDist: number) {
+    const sun = this.sky?.sun;
+    if (!sun || !sun.castShadow) return;
+    const cam = sun.shadow.camera as THREE.OrthographicCamera;
+    const half = THREE.MathUtils.clamp(camDist * 0.8, 140, 1600);
+    const texel = (2 * half) / sun.shadow.mapSize.x;
+    const dir = new THREE.Vector3().subVectors(sun.position, sun.target.position).normalize();
+    const up = Math.abs(dir.y) > 0.99 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
+    const right = new THREE.Vector3().crossVectors(up, dir).normalize();
+    const top = new THREE.Vector3().crossVectors(dir, right).normalize();
+    const c = this.controls.target.clone();
+    const sr = Math.round(c.dot(right) / texel) * texel - c.dot(right);
+    const st = Math.round(c.dot(top) / texel) * texel - c.dot(top);
+    c.addScaledVector(right, sr).addScaledVector(top, st);
+    const far = 6000;
+    sun.target.position.copy(c);
+    sun.position.copy(c).addScaledVector(dir, far * 0.5);
+    sun.target.updateMatrixWorld();
+    if (cam.right !== half || cam.far !== far) {
+      cam.left = -half;
+      cam.right = half;
+      cam.top = half;
+      cam.bottom = -half;
+      cam.near = 1;
+      cam.far = far;
+      cam.updateProjectionMatrix();
+    }
+  }
+
+  /** Image-based light from the current sky, for reflections on marble,
+   * gold and metal domes; rebuilt when the time of day has settled. */
+  private updateEnvironment() {
+    const sky = this.sky;
+    if (!sky || !this.envDirty || this.envBusy || !sky.settled) return;
+    this.envDirty = false;
+    this.envBusy = true;
+    this.pmrem ??= new THREE.PMREMGenerator(this.renderer);
+    const envScene = sky.environmentScene();
+    try {
+      const rt = this.pmrem.fromScene(envScene, 0.02, 0.1, 1000);
+      this.envTarget?.dispose();
+      this.envTarget = rt;
+      this.scene.environment = rt.texture;
+      this.scene.environmentIntensity = 0.4 - sky.night * 0.28;
+    } catch {
+      /* no image-based light: the hemisphere light still lights the scene */
+    } finally {
+      this.envBusy = false;
+      envScene.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    }
   }
 
   private updateLabels() {
@@ -797,6 +844,8 @@ export class World {
     el.removeEventListener("pointerdown", this.onDown);
     el.removeEventListener("pointerup", this.onUp);
     this.clearCity();
+    this.envTarget?.dispose();
+    this.pmrem?.dispose();
     this.orb.dispose();
     this.controls.dispose();
     this.renderer.dispose();

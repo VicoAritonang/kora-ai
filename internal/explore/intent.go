@@ -101,6 +101,9 @@ func (p *Profile) mentions(msg, city string) []mention {
 		if h.NameAR != "" {
 			tryCore(h.NameAR, h.ID, h.City)
 		}
+		if n := h.SupplierName(); n != "" {
+			tryCore(n, h.ID, h.City)
+		}
 	}
 	for _, x := range p.Pois {
 		if x.Kind != "mosque" {

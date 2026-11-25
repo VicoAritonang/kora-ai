@@ -17,6 +17,7 @@ import (
 	"github.com/koraai/koraai/internal/adapters/arllab"
 	"github.com/koraai/koraai/internal/adapters/duffel"
 	"github.com/koraai/koraai/internal/adapters/email"
+	"github.com/koraai/koraai/internal/adapters/etg"
 	"github.com/koraai/koraai/internal/adapters/fx"
 	"github.com/koraai/koraai/internal/adapters/guardrails"
 	"github.com/koraai/koraai/internal/adapters/jev"
@@ -291,10 +292,51 @@ func (a *App) Explorer() *explore.Service {
 	if a.Cfg.OpenAI.APIKey != "" {
 		model = a.Model
 	}
-	return &explore.Service{
+	svc := &explore.Service{
 		Profile: explore.Build(dir, explore.LoadOSM()), Model: model, Guard: a.Guard, Log: a.Log,
 		ModelName: a.Cfg.Models.Companion, Fallback: a.Cfg.Models.CompanionFallback, Effort: a.Cfg.Models.CompanionEffort,
 	}
+	a.mapHotelInventory(svc)
+	return svc
+}
+
+// mapHotelInventory connects the ETG hotel inventory to the explorer and
+// maps its hotels onto the map hotels. Mock data is mapped before the api
+// serves; live data (a large weekly dump) in the background, then every 6
+// hours, so a restart never waits on ETG.
+func (a *App) mapHotelInventory(svc *explore.Service) {
+	s := a.Cfg.Suppliers
+	if s.ETGMode == "off" {
+		return
+	}
+	inv := etg.New(etg.Config{Mode: s.ETGMode, BaseURL: s.ETGBaseURL, KeyID: s.ETGKeyID, APIKey: s.ETGAPIKey,
+		CacheDir: s.ETGCacheDir, Clock: a.Clock, Log: a.Log})
+	svc.Hotels, svc.PriceIncreasePct, svc.Currency = inv, s.ETGPriceIncreasePct, locale.Current().Currency
+	base := svc.Profile
+	link := func(ctx context.Context) {
+		list, err := inv.Static(ctx, base.SupplierAreas())
+		if err != nil {
+			a.Log.Warn("etg: static data unavailable; explorer hotels stay unmapped", "mode", inv.Mode(), "err", err)
+			return
+		}
+		p, rep := base.WithSupplier(inv.Provider(), inv.Mode(), list)
+		svc.SetProfile(p)
+		a.Log.Info("etg: hotels mapped onto the explorer", "mode", inv.Mode(), "summary", rep.String(), "off_map_sample", rep.OffMap)
+	}
+	if inv.Mode() == "mock" {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		link(ctx)
+		return
+	}
+	go func() {
+		for {
+			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
+			link(ctx)
+			cancel()
+			time.Sleep(6 * time.Hour)
+		}
+	}()
 }
 
 // InsertOnlyRiver returns a River client that can insert jobs but runs none

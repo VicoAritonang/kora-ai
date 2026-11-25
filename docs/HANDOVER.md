@@ -33,7 +33,7 @@ Fitur utama yang baru adalah **Jelajah 3D** di `/explore`. Isinya peta 3D Makkah
 | Companion AI (model + tool peta) | ✅ | gpt-5-mini; cadangan berbasis aturan bila model gagal/lambat |
 | Tur berpemandu (Madinah, Umrah pertama, seluruh perjalanan) | ✅ | Teks editorial berstatus draf |
 | Jalan kaki 3D Uhud (splat) | ✅ | Dari paket `madinah-nabawi-uhud.zip`; video 1,5 GB sengaja tidak dipakai |
-| **Integrasi API pemesanan hotel** | ❌ Belum | Tombol "Pesan lewat Rihla" baru menyerahkan nama hotel ke planner (sandbox) |
+| **Integrasi hotel ETG (RateHawk)** | ⚠️ Sebagian, **mock** | Adapter ETG v3 (dump + incremental, search, hotelpage, prebook) dan mapping ke hotel di peta (§3a). Default `ETG_MODE=mock` karena belum ada API key. Belum: booking form/finish/status, cancel, dan planner masih sandbox |
 | Staging (Docker Compose) | ✅ | `deploy/compose/docker-compose.staging.yml` + smoke test |
 | CI (`.github/workflows/ci.yml`) | ✅ Dasar | Go (vet, test -race, govulncheck, sinkron SQL, integrasi store), web (sinkron tipe OpenAPI, typecheck, test, `next build`), build image Docker. Belum: golangci-lint, smoke test, e2e |
 
@@ -63,6 +63,23 @@ Prinsip yang wajib dijaga (dari desain awal repo):
 | `scripts/explore-osm.mjs` | Pipeline data OSM + elevasi |
 | `web/public/explore/` | Data peta, tile elevasi, splat Uhud, audio (±25 MB) |
 | `docs/explore/JELAJAH_3D.md` | Dokumentasi teknis fitur |
+
+## 3a. Integrasi hotel ETG (RateHawk / worldota.net)
+
+Sumber: dokumen dari CEO di `hotel-api/` (Integration and Certification Guidelines, Best Practices for APIv3, Certification Checklist, Maret 2025).
+
+| Bagian | Path | Catatan |
+|---|---|---|
+| Port | `internal/ports/ports.go` (`HotelInventory`) | Static, Rates (hotelpage, pakai `hid`), Prebook |
+| Adapter | `internal/adapters/etg/etg.go` | Basic auth `KEY_ID:API_KEY`. Dump zstd difilter ke area peta dan disimpan di `ETG_CACHE_DIR` (dump penuh mingguan, incremental harian, tetap memakai cache bila ETG gagal). `Lowest` (serp/hotels, 300/chunk) sudah ada untuk planner |
+| Mock | `internal/adapters/etg/mock.go` + `mockdata/` | ETG palsu di dalam proses, bentuk respons sama. Data dari `node scripts/etg-mock-dump.mjs` (diturunkan dari hotel OSM dengan ejaan/koordinat berbeda + hotel di luar peta + `test_hotel_do_not_book`) |
+| Mapping | `internal/explore/supplier.go` | Nama (bobot IDF per kota, lipat transliterasi Taibah/Taiba, Eiman/Iman, angka harus sama) + jarak (≤400 m, makin jauh makin ketat), satu-ke-satu. Hotel peta yang cocok mendapat `supplier`; yang tidak cocok tetap seperti semula; hotel ETG yang tidak ada di peta **tidak** ditambahkan. Pada fixture mock: presisi/recall 0,994 (2 "meleset" = hotel yang dipetakan dua kali di OSM) |
+| API | `POST /api/v1/explore/hotels/{id}/rates`, `…/prebook` | Rate tidak di-cache (anjuran ETG). Pajak `included_by_supplier=false` dipisah dari total. Deadline batal dalam UTC |
+| Web | `web/src/features/explore/HotelSupplier.tsx` | Kartu hotel: info ETG + label "Data mock", form tanggal/tamu/kewarganegaraan, daftar rate, prebook + pemberitahuan kenaikan harga |
+
+**Mengaktifkan live:** isi `ETG_MODE=live`, `ETG_KEY_ID`, `ETG_API_KEY` di `.env`, lalu restart api. Pertama kali, dump diunduh di background (peta tetap jalan; kartu ETG muncul setelah selesai). Pasang volume untuk `ETG_CACHE_DIR` agar dump tidak diunduh ulang setiap deploy. IP server harus di-whitelist ETG (Best Practices §1.4).
+
+**Belum dikerjakan (perlu keputusan bisnis):** model pembayaran (`deposit` B2B / `now` / `hotel`) → endpoint booking form/finish/status (+ webhook), cancel, retrieve bookings, email konfirmasi; peta status booking; mengganti sandbox di planner dengan ETG (`Lowest`); sertifikasi (checklist di `hotel-api/`).
 
 ## 4. Menjalankan
 
@@ -118,14 +135,14 @@ Memperbarui data peta: `node scripts/explore-osm.mjs --refresh`, lalu build ulan
 
 - **Harga restoran adalah estimasi** dari tabel masakan/merek di `scripts/explore-osm.mjs` (`BRANDS`, `CUISINE`). Acuannya situs pihak ketiga yang tidak resmi (Al Baik ±SAR 15–35, food court hotel 20–45, restoran menengah 60–160). UI dan Rihla selalu menyebutnya estimasi.
 - **Bangunan perkiraan**: OSM baru memetakan ±3 ribu bangunan di Makkah dan ±1,3 ribu di Madinah. Sisanya (±36 ribu) disimpulkan di sepanjang jalan asli, dimulai dari yang terdekat ke masjid, dan diberi label jujur.
-- **Hotel di peta = OSM asli; hotel di planner = sandbox fiktif.** Keduanya belum terhubung (§7, prioritas 1).
+- **Hotel di peta = OSM asli, dipetakan ke ETG bila cocok (§3a); hotel di planner = sandbox fiktif.** Planner belum memakai ETG (§7, prioritas 1).
 - **Jaring pengaman companion**: bila pengguna jelas meminta rute/radius/hotel/makanan/harga/tur tapi model lupa memanggil tool-nya, aturan menjalankannya. Rihla tidak bisa mengaku melakukan sesuatu yang tidak terjadi.
 
 ## 7. Risiko, utang teknis, dan backlog (berurutan prioritas)
 
 | # | Item | Ukuran | Alasan |
 |---|---|---|---|
-| 1 | **Hubungkan API hotel internal**: cocokkan hotel OSM (`internal/explore/osm.go`: id, nama EN/AR, koordinat) dengan katalog pemesanan; tampilkan ketersediaan/harga *live*; ganti sandbox di planner | L | Inti nilai bisnis "AI bisa booking, orang lihat aslinya" |
+| 1 | **Selesaikan ETG**: kunci API live, booking (form → finish → status/webhook) sesuai model pembayaran, cancel, ganti sandbox di planner dengan ETG, sertifikasi (§3a) | L | Inti nilai bisnis "AI bisa booking, orang lihat aslinya" |
 | 2 | Uji WebGPU nyata di perangkat target (Chrome/Edge desktop, Android, iOS Safari 26+) dan ukur fps; tambah mode "ringan" | M | Hanya WebGL2 headless yang diuji otomatis |
 | 3 | Tinjauan konten oleh ahli: teks tempat, tur, hotspot Uhud (berstatus draf) | M | Konten keagamaan harus akurat |
 | 4 | Lisensi video Uhud/Nabawi (minta file asli ke kreator) | S | Risiko ToS sebelum rilis publik |

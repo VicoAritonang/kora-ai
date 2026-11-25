@@ -28,6 +28,25 @@ export class Sky {
   night = 0;
   day = 1;
 
+  /** True once a change of time has finished blending. */
+  get settled() {
+    return this.k >= 1;
+  }
+
+  /** The sky alone (and the ground's colour below the horizon), for
+   * rendering an environment map. */
+  environmentScene(): THREE.Scene {
+    const s = new THREE.Scene();
+    s.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), this.mat.material));
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(400, 32).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(this.cur.fog).lerp(new THREE.Color("#cdb898"), 0.5).multiplyScalar(1 - this.night * 0.8) }),
+    );
+    ground.position.y = -4;
+    s.add(ground);
+    return s;
+  }
+
   constructor(radius: number) {
     this.mat = skyMaterial();
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 16), this.mat.material);

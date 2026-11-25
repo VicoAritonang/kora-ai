@@ -36,7 +36,7 @@ export function sharedUniforms(): Shared {
 type Node = any;
 
 /** The companion's radius: a glowing ring and a tinted disc, on any surface. */
-function decal(u: Shared, col: Node): Node {
+export function decal(u: Shared, col: Node): Node {
   const d = distance(positionWorld.xz, u.center);
   const ring = smoothstep(u.radius.sub(u.ringW), u.radius, d).mul(float(1).sub(smoothstep(u.radius, u.radius.add(u.ringW), d)));
   const inside = float(1).sub(smoothstep(u.radius.sub(u.ringW), u.radius, d));

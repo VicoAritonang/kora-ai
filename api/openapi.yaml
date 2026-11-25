@@ -554,6 +554,93 @@ components:
         website: { type: string }
         brand: { type: string }
         source: { type: string, enum: [osm, sandbox] }
+        supplier: { $ref: "#/components/schemas/ExploreSupplierHotel" }
+    ExploreSupplierHotel:
+      type: object
+      description: >
+        A supplier's listing (ETG/RateHawk) mapped onto this map hotel by name
+        and distance. Third-party content; mode mock = invented development data.
+      required: [provider, mode, id, hid, name, match]
+      properties:
+        provider: { type: string, enum: [etg] }
+        mode: { type: string, enum: [live, mock] }
+        id: { type: string }
+        hid: { type: integer, format: int64 }
+        name: { type: string }
+        address: { type: string }
+        stars: { type: number }
+        chain: { type: string }
+        phone: { type: string }
+        check_in: { type: string, description: "HH:MM" }
+        check_out: { type: string, description: "HH:MM" }
+        images: { type: array, items: { type: string } }
+        amenities: { type: array, items: { type: string } }
+        policies: { type: array, items: { type: string }, description: "from metapolicy_struct" }
+        extra_info: { type: string, description: "metapolicy_extra_info" }
+        summary: { type: string }
+        match:
+          type: object
+          required: [score, distance_m]
+          properties:
+            score: { type: number, description: "name similarity 0–1" }
+            distance_m: { type: integer }
+    ExploreRatesInput:
+      type: object
+      required: [check_in, check_out, adults, residency]
+      properties:
+        check_in: { type: string, format: date }
+        check_out: { type: string, format: date, description: "1–30 nights after check_in" }
+        adults: { type: integer, minimum: 1, maximum: 6, description: "per room" }
+        children: { type: array, maxItems: 4, items: { type: integer, minimum: 0, maximum: 17 }, description: "ages, per room" }
+        rooms: { type: integer, minimum: 1, maximum: 4, default: 1, description: "identical rooms" }
+        residency: { type: string, pattern: "^[a-zA-Z]{2}$", description: "lead guest's passport country (ISO 3166-1 alpha-2)" }
+    ExploreTax:
+      type: object
+      required: [name, amount, currency]
+      properties:
+        name: { type: string }
+        amount: { type: number }
+        currency: { type: string }
+    ExploreRate:
+      type: object
+      required: [book_hash, room_name, meal, has_breakfast, total, per_night, currency, refundable, pay_at_hotel, included_taxes]
+      properties:
+        book_hash: { type: string, description: "h-… from the hotel page; p-… after prebook" }
+        room_name: { type: string }
+        meal: { type: string, description: "ETG meal_data.value: nomeal, breakfast, half-board, …" }
+        has_breakfast: { type: boolean }
+        total: { type: number, description: "paid now for the whole stay; excludes pay_at_hotel" }
+        per_night: { type: number }
+        currency: { type: string }
+        refundable: { type: boolean }
+        free_cancellation_before: { type: string, format: date-time, description: "UTC" }
+        pay_at_hotel: { type: array, items: { $ref: "#/components/schemas/ExploreTax" }, description: "taxes and fees not included in total" }
+        included_taxes: { type: array, items: { $ref: "#/components/schemas/ExploreTax" } }
+        rooms_left: { type: integer }
+    ExploreRatesResult:
+      type: object
+      required: [hotel_id, provider, mode, check_in, check_out, nights, rooms, currency, rates, fetched_at]
+      properties:
+        hotel_id: { type: string }
+        provider: { type: string }
+        mode: { type: string, enum: [live, mock] }
+        check_in: { type: string, format: date }
+        check_out: { type: string, format: date }
+        nights: { type: integer }
+        rooms: { type: integer }
+        currency: { type: string }
+        rates: { type: array, items: { $ref: "#/components/schemas/ExploreRate" }, description: "cheapest first; empty = sold out" }
+        fetched_at: { type: string, format: date-time }
+    ExplorePrebookResult:
+      type: object
+      required: [hotel_id, provider, mode, rate, price_changed, max_increase_pct]
+      properties:
+        hotel_id: { type: string }
+        provider: { type: string }
+        mode: { type: string, enum: [live, mock] }
+        rate: { $ref: "#/components/schemas/ExploreRate" }
+        price_changed: { type: boolean, description: "the supplier substituted a dearer rate; tell the user" }
+        max_increase_pct: { type: integer }
     ExplorePoi:
       description: A real place from OpenStreetMap. Food prices are estimated bands per person in SAR, not menus.
       type: object
@@ -964,5 +1051,36 @@ paths:
         "200": { description: "NDJSON stream of ExploreTurnLine", content: { application/x-ndjson: { schema: { $ref: "#/components/schemas/ExploreTurnLine" } } } }
         "422": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
+  /explore/hotels/{id}/rates:
+    post:
+      summary: Live rates of a map hotel a supplier lists (ETG Retrieve hotelpage)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ExploreRatesInput" } } } }
+      responses:
+        "200": { description: Rates, content: { application/json: { schema: { $ref: "#/components/schemas/ExploreRatesResult" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /explore/hotels/{id}/prebook:
+    post:
+      summary: Confirm one rate before booking (ETG Prebook rate from hotelpage step)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [book_hash]
+              properties:
+                book_hash: { type: string, description: "h-… from rates" }
+                nights: { type: integer }
+      responses:
+        "200": { description: Confirmed, content: { application/json: { schema: { $ref: "#/components/schemas/ExplorePrebookResult" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /meta:
     get: { summary: Supported places, limits, version, security: [], responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Meta" } } } } } }

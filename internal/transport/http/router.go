@@ -5,6 +5,7 @@ package httpapi
 import (
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -15,7 +16,7 @@ import (
 // Router builds the HTTP handler.
 func Router(a *handlers.API, log *slog.Logger) http.Handler {
 	r := chi.NewRouter()
-	r.Use(mw.RequestID, mw.Recover(log), mw.Logger(log), mw.SecurityHeaders(a.Cfg.Secure()), mw.CORS(a.Cfg.App.WebOrigin))
+	r.Use(mw.RequestID, mw.Recover(log), mw.Logger(log), mw.SecurityHeaders(a.Cfg.Secure()), mw.CORS(webOrigins(a.Cfg.App.Env, a.Cfg.App.WebOrigin)...))
 
 	// The API has no pages; point people opening it in a browser to the web app.
 	r.Get("/", func(w http.ResponseWriter, _ *http.Request) {
@@ -75,6 +76,8 @@ func Router(a *handlers.API, log *slog.Logger) http.Handler {
 			r.Get("/explore/profile", a.ExploreProfile)
 			r.Post("/explore/resolve", a.ExploreResolve)
 			r.Post("/explore/turn", a.ExploreTurn)
+			r.Post("/explore/hotels/{id}/rates", a.ExploreHotelRates)
+			r.Post("/explore/hotels/{id}/prebook", a.ExploreHotelPrebook)
 		})
 	})
 
@@ -86,4 +89,21 @@ func Router(a *handlers.API, log *slog.Logger) http.Handler {
 		r.Get("/runs/{id}/artifacts/{artifact_id}", a.InternalArtifact)
 	})
 	return r
+}
+
+// webOrigins is the CORS allow-list: the configured web origin, plus, in
+// local development, the same address with localhost and 127.0.0.1 swapped,
+// so opening the app either way works.
+func webOrigins(env, origin string) []string {
+	out := []string{origin}
+	if env != "local" {
+		return out
+	}
+	switch {
+	case strings.Contains(origin, "://localhost"):
+		out = append(out, strings.Replace(origin, "://localhost", "://127.0.0.1", 1))
+	case strings.Contains(origin, "://127.0.0.1"):
+		out = append(out, strings.Replace(origin, "://127.0.0.1", "://localhost", 1))
+	}
+	return out
 }

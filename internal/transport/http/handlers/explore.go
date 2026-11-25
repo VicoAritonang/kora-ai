@@ -6,7 +6,10 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/koraai/koraai/internal/explore"
+	"github.com/koraai/koraai/internal/ports"
 	"github.com/koraai/koraai/internal/transport/http/ndjson"
 )
 
@@ -28,7 +31,7 @@ func (a *API) ExploreProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "private, max-age=300")
-	writeJSON(w, 200, a.Explore.Profile)
+	writeJSON(w, 200, a.Explore.Current())
 }
 
 // ExploreResolve handles POST /explore/resolve: map commands from clicks,
@@ -102,4 +105,79 @@ func (a *API) ExploreTurn(w http.ResponseWriter, r *http.Request) {
 		code = "blocked_by_guardrail"
 	}
 	emit(explore.Event{Type: "error", Data: map[string]string{"code": code}})
+}
+
+// Supplier rate calls are cheap for us but not for the supplier: a user
+// opening hotel cards gets a generous allowance, a script does not.
+const exploreRatesPerHour = 90
+
+func (a *API) exploreRatesAllowed(w http.ResponseWriter, r *http.Request) bool {
+	if !a.Limiter.Allow(r.Context(), "explore-rates:"+session(r).ID.String(), exploreRatesPerHour, time.Hour) {
+		w.Header().Set("Retry-After", "300")
+		problem(w, r, 429, "rate_limited", "Too many availability checks", "Try again in a few minutes.")
+		return false
+	}
+	return true
+}
+
+// hotelRateProblem maps a hotel-rate error to a problem response.
+func hotelRateProblem(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, explore.ErrUnknownID):
+		problem(w, r, 404, "not_found", "Unknown hotel", "")
+	case errors.Is(err, explore.ErrNotBookable):
+		problem(w, r, 404, "not_bookable", "This hotel is not listed by a supplier yet", "")
+	case errors.Is(err, explore.ErrBadStay), errors.Is(err, ports.ErrInvalidQuery), errors.Is(err, ports.ErrOutOfBookingWindow):
+		problem(w, r, 422, "validation_failed", "Invalid stay", err.Error())
+	case errors.Is(err, ports.ErrNotFound):
+		problem(w, r, 409, "rate_unavailable", "This rate is no longer available", "Check the rates again and pick another one.")
+	case errors.Is(err, ports.ErrNotSupported):
+		problem(w, r, 409, "not_supported", "The supplier does not allow this", err.Error())
+	case errors.Is(err, ports.ErrRateLimited), errors.Is(err, ports.ErrUnavailable), errors.Is(err, ports.ErrTimeout):
+		w.Header().Set("Retry-After", "30")
+		problem(w, r, 503, "supplier_unavailable", "The hotel supplier is not answering", "Try again shortly.")
+	default:
+		internalError(w, r, err)
+	}
+}
+
+// ExploreHotelRates handles POST /explore/hotels/{id}/rates: the supplier's
+// live rates of a map hotel for a stay (ETG "Retrieve hotelpage").
+func (a *API) ExploreHotelRates(w http.ResponseWriter, r *http.Request) {
+	if !a.exploreOn(w, r) {
+		return
+	}
+	var in explore.RatesInput
+	if !readJSON(w, r, &in) || !a.exploreRatesAllowed(w, r) {
+		return
+	}
+	res, err := a.Explore.HotelRates(r.Context(), chi.URLParam(r, "id"), in)
+	if err != nil {
+		hotelRateProblem(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, res)
+}
+
+// ExploreHotelPrebook handles POST /explore/hotels/{id}/prebook: confirms
+// one rate (ETG "Prebook rate from hotelpage step"); the price may change.
+func (a *API) ExploreHotelPrebook(w http.ResponseWriter, r *http.Request) {
+	if !a.exploreOn(w, r) {
+		return
+	}
+	var in struct {
+		BookHash string `json:"book_hash"`
+		Nights   int    `json:"nights"`
+	}
+	if !readJSON(w, r, &in) || !a.exploreRatesAllowed(w, r) {
+		return
+	}
+	res, err := a.Explore.HotelPrebook(r.Context(), chi.URLParam(r, "id"), in.BookHash, in.Nights)
+	if err != nil {
+		hotelRateProblem(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, res)
 }

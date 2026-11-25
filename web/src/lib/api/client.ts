@@ -45,8 +45,33 @@ export type ExploreCommand = Schemas["ExploreCommand"];
 export type ExploreSuggestion = Schemas["ExploreSuggestion"];
 export type ExploreTurnInput = Schemas["ExploreTurnInput"];
 export type ExploreTurnLine = Schemas["ExploreTurnLine"];
+export type ExploreSupplierHotel = Schemas["ExploreSupplierHotel"];
+export type ExploreRatesInput = Schemas["ExploreRatesInput"];
+export type ExploreRate = Schemas["ExploreRate"];
+export type ExploreRatesResult = Schemas["ExploreRatesResult"];
+export type ExplorePrebookResult = Schemas["ExplorePrebookResult"];
 
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
+const LOOPBACK = new Set(["localhost", "127.0.0.1"]);
+
+/** The configured API URL; in local development, its loopback host follows
+ * the page's (localhost or 127.0.0.1), so the session cookie stays same-site. */
+function apiUrl(): string {
+  const configured = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
+  if (typeof window === "undefined") return configured;
+  try {
+    const u = new URL(configured);
+    const page = window.location.hostname;
+    if (LOOPBACK.has(u.hostname) && LOOPBACK.has(page) && u.hostname !== page) {
+      u.hostname = page;
+      return u.toString().replace(/\/$/, "");
+    }
+  } catch {
+    /* keep the configured value */
+  }
+  return configured;
+}
+
+export const API_URL = apiUrl();
 const BASE = `${API_URL}/api/v1`;
 
 let csrf: string | null = null;
@@ -156,6 +181,9 @@ export const api = {
     request<Schemas["Reminder"]>("POST", "/reminders", { conversation_id, kind }),
 
   exploreProfile: () => request<ExploreProfile>("GET", "/explore/profile"),
+  hotelRates: (hotelId: string, b: ExploreRatesInput) => request<ExploreRatesResult>("POST", `/explore/hotels/${encodeURIComponent(hotelId)}/rates`, b),
+  hotelPrebook: (hotelId: string, bookHash: string, nights: number) =>
+    request<ExplorePrebookResult>("POST", `/explore/hotels/${encodeURIComponent(hotelId)}/prebook`, { book_hash: bookHash, nights }),
   exploreResolve: (commands: ExploreCommand[], locale: string) =>
     request<{ actions: ExploreAction[]; say: string; suggestions: ExploreSuggestion[] }>("POST", "/explore/resolve", { commands, locale }),
 };

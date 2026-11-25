@@ -294,7 +294,7 @@ var saudiPlaces = []Place{
 	},
 	{
 		ID: "green-dome", City: "MED", Kind: "site", Model: "beacon", Name: Text{"The Green Dome", "Kubah Hijau"}, Arabic: "القبة الخضراء",
-		Lat: 24.46730, Lon: 39.61190,
+		Lat: 24.467568, Lon: 39.611447, // over the Hujrah block mapped in OSM
 		Summary: Text{"Above the resting place of the Prophet ﷺ, on the south-east of the old mosque.", "Di atas makam Nabi ﷺ, di sisi tenggara masjid lama."},
 		Story:   Text{"Visitors send salam to the Prophet ﷺ and his companions Abu Bakr and Umar, walking from Bab al-Salam toward Bab al-Baqi.", "Peziarah mengucapkan salam kepada Nabi ﷺ serta sahabat Abu Bakar dan Umar, berjalan dari Bab as-Salam ke arah Bab al-Baqi."},
 		Tip:     Text{"A short, dignified visit; guards keep the line moving.", "Kunjungan singkat dan khidmat; petugas menjaga antrean tetap bergerak."},
@@ -302,7 +302,7 @@ var saudiPlaces = []Place{
 	},
 	{
 		ID: "rawdah", City: "MED", Kind: "site", Model: "none", Name: Text{"The Rawdah", "Raudhah"}, Arabic: "الروضة الشريفة",
-		Lat: 24.46722, Lon: 39.61160, Link: "https://vr.qurancomplex.gov.sa/msq/",
+		Lat: 24.467523, Lon: 39.611220, Link: "https://vr.qurancomplex.gov.sa/msq/",
 		Summary: Text{"\"A garden from the gardens of Paradise\", between the minbar and the Prophet's house.", "\"Taman dari taman-taman surga\", antara mimbar dan rumah Nabi."},
 		Story:   Text{"Its green carpet marks the area. We do not show the interior here; the official virtual tour does it respectfully.", "Karpet hijaunya menandai area ini. Interiornya sengaja tidak kami tampilkan; tur virtual resmi menampilkannya dengan penuh hormat."},
 		Tip:     Text{"Entry needs a slot booked in the Nusuk app.", "Masuk perlu jadwal yang dipesan di aplikasi Nusuk."},
@@ -310,7 +310,7 @@ var saudiPlaces = []Place{
 	},
 	{
 		ID: "bab-salam", City: "MED", Kind: "gate", Model: "gate", Name: Text{"Bab al-Salam", "Bab as-Salam"}, Arabic: "باب السلام",
-		Lat: 24.4667, Lon: 39.6097,
+		Lat: 24.467496, Lon: 39.610662, Approx: true, // west wall of the Ottoman hall
 		Summary: Text{"The gate where the salam visit begins.", "Pintu tempat kunjungan salam dimulai."},
 		Story:   Text{"Its name means the Gate of Peace.", "Namanya berarti Pintu Kedamaian."},
 		Tip:     Text{"Busiest after each prayer; mid-morning is calmer.", "Paling ramai selepas salat; menjelang siang lebih lengang."},
@@ -318,7 +318,7 @@ var saudiPlaces = []Place{
 	},
 	{
 		ID: "gate-fahd-med", City: "MED", Kind: "gate", Model: "gate", Name: Text{"King Fahd Gate", "Pintu King Fahd"}, Arabic: "باب الملك فهد",
-		Lat: 24.4703, Lon: 39.6111, Approx: true,
+		Lat: 24.469925, Lon: 39.611147, // middle of the north front (OSM outline)
 		Summary: Text{"The grand northern gate.", "Pintu besar di sisi utara."},
 		Story:   Text{"It opens onto the north plaza, where many of the umbrellas stand.", "Membuka ke pelataran utara, tempat banyak payung berdiri."},
 		Tip:     Text{"A good meeting point for groups.", "Titik kumpul yang baik untuk rombongan."},

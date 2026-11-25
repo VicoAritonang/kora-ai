@@ -123,6 +123,8 @@ type Hotel struct {
 	Website   string  `json:"website,omitempty"`
 	Brand     string  `json:"brand,omitempty"`
 	Source    string  `json:"source,omitempty"` // osm | sandbox
+	// Supplier is the bookable listing mapped onto this hotel, if any.
+	Supplier *SupplierHotel `json:"supplier,omitempty"`
 }
 
 // DirectoryHotel is a hotel as a supplier lists it (no coordinates).

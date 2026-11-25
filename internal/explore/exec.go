@@ -139,6 +139,13 @@ func (p *Profile) Exec(c Command, locale string) (Action, map[string]any, string
 			if h.Note != "" {
 				d["note"] = h.Note
 			}
+			if s := h.Supplier; s != nil {
+				// No prices here: rates depend on dates and come from the card.
+				d["bookable"] = fmt.Sprintf("listed by %s (%s data) as %q; the user can check live rates for their dates on the hotel card", strings.ToUpper(s.Provider), s.Mode, s.Name)
+				if s.Stars > 0 && h.Stars == 0 {
+					d["supplier_stars"] = s.Stars
+				}
+			}
 			say = hotelSay(h, locale)
 		} else if x, ok := p.Poi(pt.ID); ok {
 			poiDigest(x, locale, d)
@@ -204,7 +211,7 @@ func (p *Profile) Exec(c Command, locale string) (Action, map[string]any, string
 		for _, h := range p.Hotels {
 			if h.City != city || (c.MaxWalkM > 0 && h.WalkM > c.MaxWalkM) || h.Stars < float64(c.MinStars) ||
 				(c.Area != "" && !strings.EqualFold(h.Area, c.Area)) ||
-				(q != "" && !strings.Contains(core(h.Name+" "+h.NameAR+" "+h.Brand), " "+q+" ") && !strings.Contains(core(h.Name+" "+h.NameAR+" "+h.Brand), q)) {
+				(q != "" && !strings.Contains(core(h.Name+" "+h.NameAR+" "+h.Brand+" "+h.SupplierName()), " "+q+" ") && !strings.Contains(core(h.Name+" "+h.NameAR+" "+h.Brand+" "+h.SupplierName()), q)) {
 				continue
 			}
 			if hasNear && c.RadiusM > 0 && Distance(near.Lat, near.Lon, h.Lat, h.Lon) > float64(c.RadiusM) {
@@ -239,6 +246,9 @@ func (p *Profile) Exec(c Command, locale string) (Action, map[string]any, string
 			}
 			if h.Estimated {
 				list[i]["walk_is_estimate"] = true
+			}
+			if h.Supplier != nil {
+				list[i]["bookable"] = true
 			}
 		}
 		a := Action{Type: "hotels", City: city, IDs: ids, Label: c.Label}

@@ -54,6 +54,8 @@ export function fbm(x: number, z: number, seed: number, oct = 4) {
 }
 
 type Bump = { x: number; z: number; h: number; s2: number };
+/** A level platform: inside the box the ground sits at y, then blends back. */
+export type Flat = { x0: number; x1: number; z0: number; z1: number; y: number; blend: number };
 
 export class Terrain {
   readonly frame: Frame;
@@ -66,6 +68,7 @@ export class Terrain {
   private readonly dem: DEM | null;
   private readonly base: number;
   private grid: Float32Array | null = null;
+  private flats: Flat[] = [];
   private seg = 0;
 
   constructor(city: ExploreCity, dem: DEM | null) {
@@ -114,8 +117,28 @@ export class Terrain {
     return h + 60 * Math.pow(Math.max(0, n - 0.35) / 0.65, 1.6);
   }
 
+  /** Levels the ground in a box (a paved precinct) before the mesh is built. */
+  flatten(f: Flat) {
+    this.flats.push(f);
+  }
+
   /** Height in metres relative to the origin's ground (× relief). */
   height(x: number, z: number): number {
+    const h = this.rawHeight(x, z);
+    let out = h;
+    for (const f of this.flats) {
+      const dx = Math.max(f.x0 - x, 0, x - f.x1);
+      const dz = Math.max(f.z0 - z, 0, z - f.z1);
+      const d = Math.hypot(dx, dz);
+      if (d >= f.blend) continue;
+      const k = d / f.blend;
+      const w = 1 - k * k * (3 - 2 * k);
+      out = out + (f.y - out) * w;
+    }
+    return out;
+  }
+
+  private rawHeight(x: number, z: number): number {
     if (this.coast && x < this.coastX(z)) return -40 * this.relief;
     if (this.dem) {
       const [lat, lon] = this.frame.latlon(x, z);

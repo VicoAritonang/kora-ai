@@ -66,7 +66,7 @@ Keluaran: `web/public/explore/osm/{mak,med,hjz}.json` (geometri), `internal/expl
 | 1:1 dari OSM | Masjidil Haram (433 bagian ber-tinggi), Ka'bah (kiswah + sabuk emas sesuai tag warna OSM), Abraj Al-Bait (147 bagian), Masjid Nabawi (garis luar + 10 menara asli), kubah `roof:shape=dome` |
 | Lain | `block`, `tower`, `minaret`, `clocktower` |
 
-Blok yang belum dipetakan OSM **disimpulkan** di sepanjang jalan asli (terdekat ke masjid lebih dulu) dan ditandai `g: 1`; kartu info menyebutnya "bangunan perkiraan". Payung pelataran dan Kubah Hijau Nabawi tetap prosedural (OSM tidak memetakannya).
+Blok yang belum dipetakan OSM **disimpulkan** di sepanjang jalan asli (terdekat ke masjid lebih dulu) dan ditandai `g: 1`; kartu info menyebutnya "bangunan perkiraan". Payung pelataran, Kubah Hijau, dan detail Masjid Nabawi dibuat oleh modul `nabawi/` (lihat bagian Masjid Nabawi).
 
 **Shader** (TSL, `engine/materials.ts`): fasad dengan jendela per tipe yang memudar menurut jarak (tanpa kedip), jendela menyala acak di malam hari, marmer bercahaya, rumput/ubin marmer/air beriak, aspal dengan marka, lingkaran radius sebagai decal di medan dan bangunan, bloom pada senja dan malam.
 
@@ -78,6 +78,25 @@ Blok yang belum dipetakan OSM **disimpulkan** di sepanjang jalan asli (terdekat 
 **Companion**: tool baru `find_food` (dekat tempat, masakan, kelas harga; filter dilonggarkan bertahap bila tak ada hasil), `search_place` (nama apa pun, toleran tanda baca dan kata generik), `find_hotels` (nama, bintang, dekat tempat). Katalog prompt tidak lagi memuat semua hotel; ID didapat dari hasil tool.
 
 **Atribusi wajib** (ODbL): "© OpenStreetMap contributors" tampil permanen di pojok kanan bawah dan di layar Kredit.
+
+## Masjid Nabawi (model detail)
+
+Modul `web/src/features/explore/engine/nabawi/` membangun ulang Masjid Nabawi di atas data OSM. Kota generik melewati bangunan, jalan, dan area yang digantikannya.
+
+| Berkas | Isi |
+|---|---|
+| `site.ts` | Tata letak dari OSM: outline perluasan Raja Fahd, gerbang (tonjolan outline), 10 menara (alas dan tinggi asli: 6 × 104 m, 4 × 70 m), bagian lama dan bagian Utsmani (dari empat menara 70 m), dua halaman dalam, blok Hujrah (dasar Kubah Hijau), kios pelataran, grid payung 25,5 m, dan 27 kubah geser |
+| `geom.ts` | Builder geometri: lathe, prisma, dinding per tepi dengan uv metrik, merlon bertingkat (shurrafat), bulan sabit |
+| `shading.ts` | Shader TSL procedural tanpa tekstur: fasad dua lantai (lengkung ablaq, kisi kuningan bintang delapan, nat batu, pilaster, cornice), portal gerbang (pintu emas berpanel, pita inskripsi), arkade halaman, atap marmer, pelataran (marmer putih, pita granit, inlay hitam, bintang delapan, cincin tiang), muqarnas, balustrade, lembaran timah. Relief memakai bump layar (metode Mikkelsen) dalam meter sungguhan |
+| `umbrella.ts` | 250 payung (238 di pelataran dan 12 di halaman dalam): membran dihitung di GPU dari (r, θ), terbuka saat fajar dan terlipat saat senja (21,7 m) dalam gelombang dari masjid; bayangannya ikut bergerak |
+| `crowd.ts` | ±3.200 jamaah di GPU: arus ke setiap gerbang dan orang berjalan di pelataran |
+| `index.ts` | Perakitan: Kubah Hijau (drum oktagonal berjendela, lembaran timah hijau, finial emas), kubah timah Utsmani, 7 kubah Gerbang Raja Fahd, kubah geser yang terbuka di jam sejuk (memperlihatkan halaman dalam berkarpet), rel, dan menara (alas persegi bercerukan, oktagon, balkon bermuqarnas dengan lampu hijau, lentera, kubah berusuk, bulan sabit) |
+
+Di seluruh kota: bayangan matahari (frustum mengikuti kamera dan di-snap per texel) dan environment map dari langit (PMREM) untuk pantulan marmer, emas, dan kubah logam.
+
+**Yang diperkirakan:** susunan 27 kubah geser di atap, pola lantai pelataran, inskripsi gerbang (goresan bergaya khat, bukan teks), dan pola fasad. Bentuk, posisi, dan tinggi bangunan utama mengikuti OSM. Sumber fakta: Wikipedia "Prophet's Mosque" dan "Medina Haram Piazza", serta SL Rasch (proyek U-26).
+
+**Verifikasi visual:** di mode development, `window.__world` tersedia untuk mengatur kamera (dipakai untuk screenshot headless). Hook ini tidak ada di build produksi.
 
 ## Batasan yang perlu diketahui
 

@@ -70,7 +70,14 @@ const seedOf = (i: number) => {
   return s - Math.floor(s);
 };
 
-export function buildCity(geo: CityGeo, t: Terrain, u: Shared): CityModel {
+/** What a landmark module (the Prophet's Mosque) draws itself instead. */
+export type CitySkip = {
+  building?: (index: number) => boolean;
+  road?: (pts: [number, number][]) => boolean;
+  area?: (pts: [number, number][]) => boolean;
+};
+
+export function buildCity(geo: CityGeo, t: Terrain, u: Shared, skip: CitySkip = {}): CityModel {
   const group = new THREE.Group();
   const info: BuildingInfo[] = [];
   const poiAnchor = new Map<string, THREE.Vector3>();
@@ -119,6 +126,7 @@ export function buildCity(geo: CityGeo, t: Terrain, u: Shared): CityModel {
       }
     }
     if (b.x) return; // replaced by its building:parts
+    if (skip.building?.(bi)) return;
     const base = ground + (b.m ?? 0);
     if (top - base < 0.3) return;
     const seed = seedOf(bi);
@@ -264,7 +272,7 @@ export function buildCity(geo: CityGeo, t: Terrain, u: Shared): CityModel {
   for (const r of geo.roads) {
     if (r.u) continue; // tunnels run under the mountains
     const pts = ring(r.p);
-    if (pts.length < 2) continue;
+    if (pts.length < 2 || skip.road?.(pts)) continue;
     ribbonInto(drape(t, pts, 10, r.b ? 2 : 0.45), r.w, ro, [walk.has(r.t) ? 1 : 0, major.has(r.t) ? 1 : 0]);
   }
   if (ro.idx.length) {
@@ -285,7 +293,7 @@ export function buildCity(geo: CityGeo, t: Terrain, u: Shared): CityModel {
     const ai: number[] = [];
     for (const a of geo.areas.filter((x) => x.t === kind)) {
       const outer = ring(a.p);
-      if (outer.length < 3) continue;
+      if (outer.length < 3 || skip.area?.(outer)) continue;
       const holes = (a.i ?? []).map(ring);
       const faces = THREE.ShapeUtils.triangulateShape(outer.map(([x, z]) => new THREE.Vector2(x, z)), holes.map((h) => h.map(([x, z]) => new THREE.Vector2(x, z))));
       const flat = [...outer, ...holes.flat()];

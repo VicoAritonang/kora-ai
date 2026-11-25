@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -146,6 +147,14 @@ type Suppliers struct {
 	LiteAPIMargin  int
 	FlightTTL      time.Duration
 	StayTTL        time.Duration
+
+	// ETG (RateHawk) hotel inventory mapped onto the 3D explorer's hotels.
+	ETGMode             string // off | mock | live
+	ETGBaseURL          string
+	ETGKeyID            string
+	ETGAPIKey           string
+	ETGCacheDir         string // filtered static dump, refreshed weekly/daily
+	ETGPriceIncreasePct int    // prebook may substitute a rate this much dearer
 }
 
 // FX configures the exchange-rate provider.
@@ -333,6 +342,25 @@ func Load() (*Config, error) {
 		LiteAPIMargin:  num("LITEAPI_MARGIN", 0),
 		FlightTTL:      dur("SUPPLIER_FLIGHT_TTL", 30*time.Minute),
 		StayTTL:        dur("SUPPLIER_STAY_TTL", 60*time.Minute),
+
+		ETGMode:             str("ETG_MODE", "mock"),
+		ETGBaseURL:          str("ETG_BASE_URL", "https://api.worldota.net"),
+		ETGKeyID:            str("ETG_KEY_ID", ""),
+		ETGAPIKey:           str("ETG_API_KEY", ""),
+		ETGCacheDir:         str("ETG_CACHE_DIR", filepath.Join(os.TempDir(), "etg")),
+		ETGPriceIncreasePct: num("ETG_PRICE_INCREASE_PCT", 10),
+	}
+	switch c.Suppliers.ETGMode {
+	case "off", "mock":
+	case "live":
+		if c.Suppliers.ETGKeyID == "" || c.Suppliers.ETGAPIKey == "" {
+			errs = append(errs, "ETG_KEY_ID and ETG_API_KEY are required when ETG_MODE=live")
+		}
+	default:
+		errs = append(errs, "ETG_MODE must be off, mock or live")
+	}
+	if p := c.Suppliers.ETGPriceIncreasePct; p < 0 || p > 100 {
+		errs = append(errs, "ETG_PRICE_INCREASE_PCT must be 0 to 100")
 	}
 	if c.Suppliers.FlightProvider == "duffel" && c.Suppliers.DuffelToken == "" {
 		errs = append(errs, "DUFFEL_ACCESS_TOKEN is required when SUPPLIER_FLIGHTS=duffel")
@@ -540,7 +568,7 @@ func (c *Config) Snapshot() map[string]any {
 			"contingency_pct": c.Policy.ContingencyPct, "fx_buffer_pct": c.Policy.FXBufferPct,
 			"builder_version": c.Policy.BuilderVersion,
 		},
-		"suppliers":     map[string]string{"flights": c.Suppliers.FlightProvider, "stays": c.Suppliers.StayProvider},
+		"suppliers":     map[string]string{"flights": c.Suppliers.FlightProvider, "stays": c.Suppliers.StayProvider, "explorer_hotels": "etg:" + c.Suppliers.ETGMode},
 		"effort":        map[string]string{"planner": c.Models.PlannerEffort, "extractor": c.Models.ExtractorEffort, "narrator": c.Models.NarratorEffort, "max": c.Models.EffortMax},
 		"jev_threshold": c.JEV.Threshold,
 		"build":         c.App.Build,

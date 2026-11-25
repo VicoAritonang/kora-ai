@@ -406,6 +406,104 @@ type StaySupplier interface {
 	Refresh(ctx context.Context, offer domain.StayOffer) (domain.StayOffer, error)
 }
 
+// ---------------------------------------------------- hotel inventory -----
+
+// HotelArea limits static hotel data to a circle (a city the explorer draws).
+type HotelArea struct {
+	Code    string // MAK | MED
+	Lat     float64
+	Lon     float64
+	RadiusM float64
+}
+
+// HotelStatic is a supplier's static record for one hotel (its content dump).
+// Names, addresses and policy text are untrusted third-party text.
+type HotelStatic struct {
+	ID         string // supplier hotel id (ETG "id")
+	HID        int64  // supplier numeric id (ETG "hid", the recommended key)
+	Area       string // HotelArea.Code the hotel fell in; "" outside every area
+	Name       string
+	Address    string
+	Lat        float64
+	Lon        float64
+	Stars      float64
+	Kind       string
+	Chain      string
+	Phone      string
+	CheckIn    string // "14:00"
+	CheckOut   string // "12:00"
+	Images     []string
+	Amenities  []string
+	Policies   []string // parsed metapolicy_struct, one line each
+	ExtraInfo  string   // metapolicy_extra_info
+	Summary    string   // first paragraph of the description
+	UpdatedAt  time.Time
+}
+
+// HotelGuests is one room's occupancy.
+type HotelGuests struct {
+	Adults   int
+	Children []int // ages, 0–17
+}
+
+// HotelRateQuery asks one hotel for its rates.
+type HotelRateQuery struct {
+	CheckIn   time.Time
+	CheckOut  time.Time
+	Rooms     []HotelGuests
+	Residency string // guest's passport country, ISO 3166-1 alpha-2, lower case
+	Currency  string
+	Language  string
+}
+
+// HotelTax is a tax or fee on a rate. Included=false ones are paid on top
+// (usually at the hotel) and must be shown apart from the total.
+type HotelTax struct {
+	Name     string
+	Amount   float64
+	Currency string
+	Included bool
+}
+
+// HotelRate is one bookable rate of one hotel.
+type HotelRate struct {
+	BookHash      string // ETG: "h-…" from the hotel page, "p-…" after prebook
+	MatchHash     string
+	RoomName      string
+	Meal          string // ETG meal_data.value, e.g. nomeal | breakfast | half-board
+	HasBreakfast  bool
+	Total         float64 // what the guest pays now, excluded taxes not added
+	Currency      string
+	DailyPrices   []float64
+	Taxes         []HotelTax
+	FreeCancelBy  *time.Time // UTC; nil = no free cancellation
+	PaymentType   string     // deposit | now | hotel
+	NeedsCard     bool
+	Allotment     int // rooms left at this rate, 0 = unknown
+}
+
+// HotelPrebook is the answer to a prebook: the rate as it stands now.
+type HotelPrebook struct {
+	Rate          HotelRate
+	PriceChanged  bool
+	PreviousTotal float64
+}
+
+// HotelInventory is a hotel supplier the explorer maps onto its world:
+// static content for mapping, live rates of one hotel, and a prebook that
+// confirms a rate just before booking.
+type HotelInventory interface {
+	Provider() string // etg
+	Mode() string     // live | mock
+	// Static returns the supplier's hotels inside the areas.
+	Static(ctx context.Context, areas []HotelArea) ([]HotelStatic, error)
+	// Rates returns every rate of one hotel by its numeric id (ETG: Retrieve
+	// hotelpage with "hid", which ETG recommends over "id").
+	Rates(ctx context.Context, hid int64, q HotelRateQuery) ([]HotelRate, error)
+	// Prebook confirms one rate; the price may rise up to priceIncreasePct.
+	Prebook(ctx context.Context, bookHash string, priceIncreasePct int) (HotelPrebook, error)
+}
+
 // ActivitySupplier searches activities.
 type ActivitySupplier interface {
 	Name() string

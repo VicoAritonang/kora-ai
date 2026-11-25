@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -20,6 +21,8 @@ import (
 
 // Service is the explorer: the profile, and the companion that drives it.
 type Service struct {
+	// Profile is the starting profile; Current() is the one in use, which
+	// SetProfile replaces (e.g. once a supplier's hotels are mapped).
 	Profile   *Profile
 	Model     ports.ModelProvider // nil = rule-based companion only
 	Guard     ports.Guard         // nil = no input guard
@@ -28,9 +31,29 @@ type Service struct {
 	Effort    string
 	Log       *slog.Logger
 
+	// Hotels is the bookable inventory mapped onto the map hotels (nil = off).
+	Hotels ports.HotelInventory
+	// PriceIncreasePct lets a prebook substitute a dearer rate up to this
+	// much; the user is told when it does.
+	PriceIncreasePct int
+	// Currency for supplier rates (the market display currency).
+	Currency string
+
 	mu        sync.Mutex
 	downUntil time.Time // after a model failure, answer by rules for a while
+	cur       atomic.Pointer[Profile]
 }
+
+// Current is the profile in use.
+func (s *Service) Current() *Profile {
+	if p := s.cur.Load(); p != nil {
+		return p
+	}
+	return s.Profile
+}
+
+// SetProfile replaces the profile in use, safely for concurrent readers.
+func (s *Service) SetProfile(p *Profile) { s.cur.Store(p) }
 
 // modelCooldown keeps the companion snappy while the model is unavailable
 // (quota, outage): rules answer at once instead of waiting on retries.
@@ -84,7 +107,7 @@ func (s *Service) Resolve(cmds []Command, locale string) ([]Action, string, []Su
 	var acts []Action
 	var says []string
 	for _, c := range cmds {
-		a, _, say, err := s.Profile.Exec(c, locale)
+		a, _, say, err := s.Current().Exec(c, locale)
 		if err != nil {
 			return nil, "", nil, err
 		}
@@ -105,7 +128,7 @@ func (s *Service) Turn(ctx context.Context, in TurnInput, emit func(Event)) erro
 	if n := len([]rune(msg)); n == 0 || n > 500 {
 		return ErrBadMessage
 	}
-	if _, ok := s.Profile.City(in.City); !ok {
+	if _, ok := s.Current().City(in.City); !ok {
 		return ErrUnknownCity
 	}
 	if in.Locale != "id" {
@@ -156,11 +179,11 @@ func (s *Service) log() *slog.Logger {
 
 // ruleTurn answers without a model: intent rules over the profile.
 func (s *Service) ruleTurn(in TurnInput, emit func(Event)) error {
-	cmds := s.Profile.Intent(in.Message, in.City, in.Focus, in.Locale)
+	cmds := s.Current().Intent(in.Message, in.City, in.Focus, in.Locale)
 	var acts []Action
 	var says []string
 	for _, c := range cmds {
-		a, _, say, err := s.Profile.Exec(c, in.Locale)
+		a, _, say, err := s.Current().Exec(c, in.Locale)
 		if err != nil {
 			continue
 		}
@@ -219,12 +242,12 @@ func (s *Service) modelTurn(ctx context.Context, in TurnInput, emit func(Event))
 	// Safety net: what the traveller plainly asked for (a route, a ring,
 	// hotels, a price, a tour, the walk) happens even if the model forgot
 	// the tool, so the companion never talks about an action it did not take.
-	for _, c := range s.Profile.Intent(in.Message, in.City, in.Focus, in.Locale) {
+	for _, c := range s.Current().Intent(in.Message, in.City, in.Focus, in.Locale) {
 		onlyScene := !covered(acts, "fly") && len(acts) == countTypes(acts, "city", "time")
 		if (!netOps[c.Op] && !(c.Op == "fly" && onlyScene)) || covered(acts, c.Op) {
 			continue
 		}
-		a, digest, say, err := s.Profile.Exec(c, in.Locale)
+		a, digest, say, err := s.Current().Exec(c, in.Locale)
 		if err != nil {
 			continue
 		}
@@ -282,7 +305,7 @@ var netOps = map[string]bool{"route": true, "radius": true, "hotels": true, "foo
 func (s *Service) describe(a Action, locale string) string {
 	switch a.Type {
 	case "fly":
-		if pt, ok := s.Profile.Point(a.Target, locale); ok {
+		if pt, ok := s.Current().Point(a.Target, locale); ok {
 			return "the camera and you over " + pt.Name
 		}
 		return "the camera on a new place"
@@ -339,13 +362,13 @@ func (s *Service) cleaner() func(string) string {
 	for _, t := range companionTools {
 		names[t.Name] = true
 	}
-	for _, p := range s.Profile.Places {
+	for _, p := range s.Current().Places {
 		names[p.ID] = true
 	}
-	for _, h := range s.Profile.Hotels {
+	for _, h := range s.Current().Hotels {
 		names[h.ID] = true
 	}
-	for _, t := range s.Profile.Tours {
+	for _, t := range s.Current().Tours {
 		names[t.ID] = true
 	}
 	return func(x string) string {
@@ -377,10 +400,10 @@ var (
 // catalogueNumbers are the figures the prompt itself carries (hotel walks,
 // tower heights): code-provided, so the companion may repeat them.
 func (s *Service) catalogueNumbers(m map[float64]bool) {
-	for _, h := range s.Profile.Hotels {
+	for _, h := range s.Current().Hotels {
 		addNumbers(m, strconv.Itoa(h.WalkM))
 	}
-	for _, p := range s.Profile.Places {
+	for _, p := range s.Current().Places {
 		if p.Height > 0 {
 			addNumbers(m, strconv.Itoa(int(p.Height)))
 		}
@@ -469,7 +492,7 @@ func (s *Service) runTool(c ports.ToolCall, in TurnInput, acts *[]Action, says *
 	default:
 		return `{"ok":false,"error":"unknown tool"}`
 	}
-	act, digest, say, err := s.Profile.Exec(cmd, in.Locale)
+	act, digest, say, err := s.Current().Exec(cmd, in.Locale)
 	if err != nil {
 		b, _ := json.Marshal(map[string]any{"ok": false, "error": err.Error(), "hint": "use only ids from the catalogue"})
 		return string(b)
@@ -504,10 +527,10 @@ func (s *Service) input(in TurnInput) []ports.InputItem {
 		items = append(items, ports.Message(role, text))
 	}
 	ctxLine := "Current view: " + in.City
-	if c, ok := s.Profile.City(in.City); ok {
+	if c, ok := s.Current().City(in.City); ok {
 		ctxLine += " (" + c.Name.EN + ")"
 	}
-	if pt, ok := s.Profile.Point(in.Focus, "en"); ok {
+	if pt, ok := s.Current().Point(in.Focus, "en"); ok {
 		ctxLine += fmt.Sprintf(". Selected on the map: %s (%s, id %s)", pt.Name, pt.Kind, pt.ID)
 	}
 	lang := "English"
@@ -525,9 +548,9 @@ func (s *Service) instructions() string {
 	var b strings.Builder
 	b.WriteString(companionPrompt)
 	b.WriteString("\n\n## Catalogue (use only these ids)\n")
-	for _, c := range s.Profile.Cities {
+	for _, c := range s.Current().Cities {
 		fmt.Fprintf(&b, "\n### %s — %s\n", c.ID, c.Name.EN)
-		for _, p := range s.Profile.Places {
+		for _, p := range s.Current().Places {
 			if p.City != c.ID {
 				continue
 			}
@@ -542,7 +565,7 @@ func (s *Service) instructions() string {
 			fmt.Fprintf(&b, "- %s: %s (%s%s%s)\n", p.ID, p.Name.EN, p.Kind, approx, walk)
 		}
 		var areas []string
-		for _, a := range s.Profile.Areas {
+		for _, a := range s.Current().Areas {
 			if a.City == c.ID {
 				areas = append(areas, a.Name)
 			}
@@ -551,12 +574,12 @@ func (s *Service) instructions() string {
 			fmt.Fprintf(&b, "Hotel areas: %s\n", strings.Join(areas, "; "))
 		}
 		hotels, food, parks := 0, 0, 0
-		for _, h := range s.Profile.Hotels {
+		for _, h := range s.Current().Hotels {
 			if h.City == c.ID {
 				hotels++
 			}
 		}
-		for _, x := range s.Profile.Pois {
+		for _, x := range s.Current().Pois {
 			if x.City == c.ID {
 				switch {
 				case isFood(x.Kind):
@@ -571,18 +594,18 @@ func (s *Service) instructions() string {
 		}
 	}
 	b.WriteString("\nTours: ")
-	for i, t := range s.Profile.Tours {
+	for i, t := range s.Current().Tours {
 		if i > 0 {
 			b.WriteString("; ")
 		}
 		fmt.Fprintf(&b, "%s (%s, %s)", t.ID, t.City, t.Title.EN)
 	}
 	b.WriteString("\nWalkable 3D zones: ")
-	for _, w := range s.Profile.Walks {
+	for _, w := range s.Current().Walks {
 		fmt.Fprintf(&b, "%s (%s) ", w.ID, w.Title.EN)
 	}
 	b.WriteString("\nCurated paths: ")
-	for _, p := range s.Profile.Paths {
+	for _, p := range s.Current().Paths {
 		fmt.Fprintf(&b, "%s→%s by %s; ", p.From, p.To, p.Mode)
 	}
 	return b.String()
@@ -594,7 +617,7 @@ Rules:
 - Act first: every turn calls at least one tool. If the traveller asks for several things (a route and a radius, say), call every matching tool in the same turn.
 - Use only ids from the catalogue or from earlier tool results (hotels, restaurants and parks are found with find_hotels, find_food or search_place). If the traveller says "my hotel" or "here", use the selected item from [context].
 - Every distance, walking time and count must come from a tool result; never estimate one yourself. Say it the way the result gives it.
-- Food prices are estimated bands from find_food results: say "around" and that they are estimates. Never mention hotel or trip prices. If the traveller asks about trip cost, dates or booking, call offer_planning at once with a one-sentence trip request in the traveller's words (origin, nights, party if known); do not ask follow-up questions first, the planner asks what it needs.
+- Food prices are estimated bands from find_food results: say "around" and that they are estimates. Never mention hotel or trip prices. When a hotel result says "bookable", say the traveller can check live rooms and rates for their dates on that hotel's card (you do not know the prices). If the traveller asks about trip cost, dates or booking, call offer_planning at once with a one-sentence trip request in the traveller's words (origin, nights, party if known); do not ask follow-up questions first, the planner asks what it needs.
 - show_place, show_route, show_radius and find_hotels open the right city by themselves; switch_view is only for changing the scene when there is nothing specific to show. Routes work within one city; for Makkah↔Madinah use the HJZ view (train hjz-madinah→hjz-makkah).
 - A long walk (advice "taxi") deserves a gentle suggestion of a taxi or bus, especially for elderly travellers or in summer heat.
 - Speak in the language named in [context]: at most three short sentences, warm and concrete, like a friend who has been there. No lists, no markdown, never an id or a tool name. In Indonesian use "Anda".
@@ -664,10 +687,10 @@ func (s *Service) suggest(acts []Action, city, locale string) []Suggestion {
 		if a.City != "" {
 			city = a.City
 		}
-		c, _ := s.Profile.City(city)
+		c, _ := s.Current().City(city)
 		switch a.Type {
 		case "fly":
-			if x, ok := s.Profile.Poi(a.Target); ok {
+			if x, ok := s.Current().Poi(a.Target); ok {
 				if isFood(x.Kind) {
 					add(Suggestion{Label: t3(locale, "Hotels nearby", "Hotel di dekatnya"), Command: &Command{Op: "hotels", City: x.City, Target: x.ID, RadiusM: 800}})
 				}
@@ -677,14 +700,14 @@ func (s *Service) suggest(acts []Action, city, locale string) []Suggestion {
 				add(Suggestion{Label: t3(locale, "More places to eat here", "Tempat makan lain di sini"), Command: &Command{Op: "food", City: x.City, Target: x.ID, RadiusM: 600}})
 				continue
 			}
-			if h, ok := s.Profile.Hotel(a.Target); ok {
+			if h, ok := s.Current().Hotel(a.Target); ok {
 				add(Suggestion{Label: t3(locale, "Walk to the mosque", "Rute jalan ke masjid"), Command: &Command{Op: "route", From: h.ID, To: c.Mosque, Mode: "walk"}})
 				add(Suggestion{Label: t3(locale, "Where to eat nearby?", "Makan di mana dekat sini?"), Command: &Command{Op: "food", City: h.City, Target: h.ID, RadiusM: 600}})
 				add(Suggestion{Label: t3(locale, "What's within 1 km?", "Ada apa dalam 1 km?"), Command: &Command{Op: "radius", Target: h.ID, RadiusM: 1000}})
 				add(planSuggestion(h.Name, c, locale))
 				continue
 			}
-			pl, ok := s.Profile.Place(a.Target)
+			pl, ok := s.Current().Place(a.Target)
 			if !ok {
 				continue
 			}
@@ -695,7 +718,7 @@ func (s *Service) suggest(acts []Action, city, locale string) []Suggestion {
 				add(Suggestion{Label: t3(locale, "Open the city", "Buka kotanya"), Command: &Command{Op: "city", City: pl.Goto}})
 			}
 			if c.Mosque != "" && pl.ID != c.Mosque && pl.Kind != "gate" {
-				m, _ := s.Profile.Place(c.Mosque)
+				m, _ := s.Current().Place(c.Mosque)
 				mode := "walk"
 				if Distance(m.Lat, m.Lon, pl.Lat, pl.Lon) > walkAdvisoryM {
 					mode = "car"

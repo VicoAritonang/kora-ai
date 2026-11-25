@@ -258,7 +258,7 @@ func (p *Profile) search(q, city, locale string) []Point {
 		}
 	}
 	for _, h := range p.Hotels {
-		if s := score(h.Name, h.NameAR, h.Brand); s > 0 {
+		if s := score(h.Name, h.NameAR, h.Brand, h.SupplierName()); s > 0 {
 			pt, _ := p.Point(h.ID, locale)
 			hits = append(hits, hit{pt, s})
 		}

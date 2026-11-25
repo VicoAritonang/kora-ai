@@ -18,6 +18,7 @@ import { Director } from "./director";
 import { useExplore, type CityId } from "./store";
 import { canListen, listen, stopSpeaking } from "./voice";
 import { WalkView } from "./WalkView";
+import { HotelRates, SupplierInfo } from "./HotelSupplier";
 
 const TIMES: TimeOfDay[] = ["dawn", "day", "dusk", "night"];
 
@@ -100,6 +101,8 @@ function Stage({ profile }: { profile: ExploreProfile }) {
         return;
       }
       w.setProfile(profile, loc.current);
+      // Development only: lets visual checks (screenshots) place the camera.
+      if (process.env.NODE_ENV !== "production") (window as unknown as { __world?: World }).__world = w;
       d = new Director(w, profile, () => (loc.current === "id" ? "id" : "en"), { error: t.explore.error, tourCta: t.explore.tourCta });
       setWorld(w);
       setDirector(d);
@@ -384,6 +387,7 @@ function InfoCard({ director, world, profile }: { director: Director; world: Wor
           </p>
           {hotel.note && <p className="mt-1 text-xs capitalize text-white/55">{hotel.note}</p>}
           {hotel.website && <a className="mt-2 block truncate text-xs text-gold underline" href={hotel.website} target="_blank" rel="noopener noreferrer nofollow">{hotel.website.replace(/^https?:\/\//, "")}</a>}
+          {hotel.supplier && <SupplierInfo supplier={hotel.supplier} hotelName={hotel.name} />}
           <p className="mt-3 rounded-2xl bg-white/5 px-3 py-2 text-[11px] leading-relaxed text-white/55">{hotel.source === "osm" ? t.explore.osmHotel : t.explore.sandboxHotel}</p>
           <div className="mt-4 flex flex-wrap gap-1.5">
             {c?.mosque && <button className={BTN} onClick={() => void director.command({ op: "route", from: hotel.id, to: c.mosque, mode: "walk" })}>{t.explore.toMosque}</button>}
@@ -402,6 +406,7 @@ function InfoCard({ director, world, profile }: { director: Director; world: Wor
               {t.explore.bookHotel}
             </button>
           </div>
+          {hotel.supplier && <HotelRates hotel={hotel} />}
         </>
       )}
       {poi && (
@@ -499,7 +504,7 @@ function ActionCard({ director, world, profile }: { director: Director; world: W
                   <button onClick={() => director.select(id)} className="w-full rounded-xl px-2 py-1.5 text-left hover:bg-white/10">
                     <span className="block truncate font-semibold">{h?.name ?? p?.name.en ?? p?.name.ar ?? id}</span>
                     <span className="block truncate text-xs text-white/60">
-                      {h ? `${h.stars ? `★${h.stars} · ` : ""}${t.explore.walkM(h.walk_m)}` : p?.food ? `${L2(locale, p.food)}${p.price ? ` · SAR ${p.price[0]}–${p.price[1]}` : ""}` : ""}
+                      {h ? `${h.stars ? `★${h.stars} · ` : ""}${t.explore.walkM(h.walk_m)}${h.supplier ? " · ETG" : ""}` : p?.food ? `${L2(locale, p.food)}${p.price ? ` · SAR ${p.price[0]}–${p.price[1]}` : ""}` : ""}
                     </span>
                   </button>
                 </li>

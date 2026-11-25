@@ -103,13 +103,17 @@ func Recover(log *slog.Logger) func(http.Handler) http.Handler {
 	}
 }
 
-// CORS allows only the web origin, with credentials.
-func CORS(origin string) func(http.Handler) http.Handler {
+// CORS allows only the listed web origins, with credentials.
+func CORS(origins ...string) func(http.Handler) http.Handler {
+	allowed := make(map[string]bool, len(origins))
+	for _, o := range origins {
+		allowed[o] = true
+	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if o := r.Header.Get("Origin"); o != "" && o == origin {
+			if o := r.Header.Get("Origin"); o != "" && allowed[o] {
 				h := w.Header()
-				h.Set("Access-Control-Allow-Origin", origin)
+				h.Set("Access-Control-Allow-Origin", o)
 				h.Set("Access-Control-Allow-Credentials", "true")
 				h.Set("Vary", "Origin")
 				h.Set("Access-Control-Allow-Headers", "Content-Type, X-CSRF-Token, Idempotency-Key, X-Request-Id, Last-Event-ID")

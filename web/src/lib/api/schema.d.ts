@@ -1363,6 +1363,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/explore/hotels/{id}/rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Live rates of a map hotel a supplier lists (ETG Retrieve hotelpage) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ExploreRatesInput"];
+                };
+            };
+            responses: {
+                /** @description Rates */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExploreRatesResult"];
+                    };
+                };
+                404: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+                429: components["responses"]["Problem"];
+                503: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/explore/hotels/{id}/prebook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm one rate before booking (ETG Prebook rate from hotelpage step) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description h-… from rates */
+                        book_hash: string;
+                        nights?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Confirmed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExplorePrebookResult"];
+                    };
+                };
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+                503: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meta": {
         parameters: {
             query?: never;
@@ -2001,6 +2097,113 @@ export interface components {
             brand?: string;
             /** @enum {string} */
             source?: "osm" | "sandbox";
+            supplier?: components["schemas"]["ExploreSupplierHotel"];
+        };
+        /** @description A supplier's listing (ETG/RateHawk) mapped onto this map hotel by name and distance. Third-party content; mode mock = invented development data.
+         *      */
+        ExploreSupplierHotel: {
+            /** @enum {string} */
+            provider: "etg";
+            /** @enum {string} */
+            mode: "live" | "mock";
+            id: string;
+            /** Format: int64 */
+            hid: number;
+            name: string;
+            address?: string;
+            stars?: number;
+            chain?: string;
+            phone?: string;
+            /** @description HH:MM */
+            check_in?: string;
+            /** @description HH:MM */
+            check_out?: string;
+            images?: string[];
+            amenities?: string[];
+            /** @description from metapolicy_struct */
+            policies?: string[];
+            /** @description metapolicy_extra_info */
+            extra_info?: string;
+            summary?: string;
+            match: {
+                /** @description name similarity 0–1 */
+                score: number;
+                distance_m: number;
+            };
+        };
+        ExploreRatesInput: {
+            /** Format: date */
+            check_in: string;
+            /**
+             * Format: date
+             * @description 1–30 nights after check_in
+             */
+            check_out: string;
+            /** @description per room */
+            adults: number;
+            /** @description ages, per room */
+            children?: number[];
+            /**
+             * @description identical rooms
+             * @default 1
+             */
+            rooms: number;
+            /** @description lead guest's passport country (ISO 3166-1 alpha-2) */
+            residency: string;
+        };
+        ExploreTax: {
+            name: string;
+            amount: number;
+            currency: string;
+        };
+        ExploreRate: {
+            /** @description h-… from the hotel page; p-… after prebook */
+            book_hash: string;
+            room_name: string;
+            /** @description ETG meal_data.value: nomeal, breakfast, half-board, … */
+            meal: string;
+            has_breakfast: boolean;
+            /** @description paid now for the whole stay; excludes pay_at_hotel */
+            total: number;
+            per_night: number;
+            currency: string;
+            refundable: boolean;
+            /**
+             * Format: date-time
+             * @description UTC
+             */
+            free_cancellation_before?: string;
+            /** @description taxes and fees not included in total */
+            pay_at_hotel: components["schemas"]["ExploreTax"][];
+            included_taxes: components["schemas"]["ExploreTax"][];
+            rooms_left?: number;
+        };
+        ExploreRatesResult: {
+            hotel_id: string;
+            provider: string;
+            /** @enum {string} */
+            mode: "live" | "mock";
+            /** Format: date */
+            check_in: string;
+            /** Format: date */
+            check_out: string;
+            nights: number;
+            rooms: number;
+            currency: string;
+            /** @description cheapest first; empty = sold out */
+            rates: components["schemas"]["ExploreRate"][];
+            /** Format: date-time */
+            fetched_at: string;
+        };
+        ExplorePrebookResult: {
+            hotel_id: string;
+            provider: string;
+            /** @enum {string} */
+            mode: "live" | "mock";
+            rate: components["schemas"]["ExploreRate"];
+            /** @description the supplier substituted a dearer rate; tell the user */
+            price_changed: boolean;
+            max_increase_pct: number;
         };
         /** @description A real place from OpenStreetMap. Food prices are estimated bands per person in SAR, not menus. */
         ExplorePoi: {
