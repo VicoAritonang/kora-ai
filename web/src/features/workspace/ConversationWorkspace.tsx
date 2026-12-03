@@ -92,7 +92,7 @@ function Workspace() {
 
   return (
     <>
-      <div className={`transition-[padding] duration-500 ease-[cubic-bezier(.22,1,.36,1)] ${open ? "md:pr-[430px]" : ""}`}>
+      <div className={`transition-[padding] duration-500 ease-[cubic-bezier(.22,1,.36,1)] ${open ? "md:pr-[450px]" : ""}`}>
         <Stage />
       </div>
       <OrbDock mode={mode} caption={caption} panel={<ChatView />} />

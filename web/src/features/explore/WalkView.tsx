@@ -95,7 +95,7 @@ export function WalkView({ walk, onClose }: { walk: ExploreWalk; onClose: () => 
     onPointerLeave: () => handle.current?.setInput(0),
   });
   const status = failed ? "error" : frame?.status ?? "loading";
-  const btn = "rounded-full border border-white/20 bg-black/40 px-4 py-2 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/15";
+  const btn = "rounded-full border border-white/20 bg-black/40 px-4 py-2 text-sm font-medium text-white backdrop-blur transition hover:bg-white/15";
 
   // On <body>, above the app's top bar: the walk takes the whole screen.
   return createPortal(
@@ -108,7 +108,7 @@ export function WalkView({ walk, onClose }: { walk: ExploreWalk; onClose: () => 
           <button
             key={s.id}
             onClick={() => setLine({ title: L(h.title), text: L(h.text), draft: !h.reviewed })}
-            className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full border border-gold/60 bg-black/55 py-1 pl-1.5 pr-3 text-xs font-semibold backdrop-blur"
+            className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full border border-gold/60 bg-black/55 py-1 pl-1.5 pr-3 text-xs font-medium backdrop-blur"
             style={{ left: `${s.x * 100}%`, top: `${s.y * 100}%` }}
           >
             <span className="h-3 w-3 rounded-full bg-gold shadow-[0_0_12px_#ffd27a]" />
@@ -118,8 +118,8 @@ export function WalkView({ walk, onClose }: { walk: ExploreWalk; onClose: () => 
       })}
 
       <div className="absolute left-4 top-4 z-20 max-w-md">
-        <p className="text-[11px] font-bold uppercase tracking-[.18em] text-gold">{t.explore.kicker}</p>
-        <h2 className="font-display text-2xl font-semibold md:text-3xl">{L(walk.title)}</h2>
+        <p className="font-mono text-[10.5px] font-medium uppercase tracking-[.16em] text-gold">{t.explore.kicker}</p>
+        <h2 className="font-display text-[26px] font-normal tracking-[-0.02em] md:text-3xl">{L(walk.title)}</h2>
         <p className="text-sm text-white/70">{L(walk.subtitle)}</p>
       </div>
       <div className="absolute right-4 top-4 z-20 flex gap-2">
@@ -141,10 +141,10 @@ export function WalkView({ walk, onClose }: { walk: ExploreWalk; onClose: () => 
         {line && status === "ready" && (
           <motion.div key={line.title + line.text.slice(0, 12)} className="absolute bottom-28 left-4 z-20 flex max-w-sm items-start gap-3" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
             <Orb size={44} />
-            <div className="rounded-3xl rounded-tl-md border border-white/15 bg-black/60 p-4 backdrop-blur-md">
-              <p className="text-sm font-semibold text-gold">{line.title}</p>
+            <div className="rounded-[20px] rounded-tl-md border border-white/15 bg-black/60 p-4 backdrop-blur-md">
+              <p className="text-sm font-medium text-gold">{line.title}</p>
               <p className="mt-1 text-sm leading-relaxed text-white/90">{line.text}</p>
-              {line.draft && <p className="mt-2 text-[11px] font-semibold uppercase tracking-wider text-white/50">{t.explore.walk.draft}</p>}
+              {line.draft && <p className="mt-2 text-[11px] font-medium uppercase tracking-wider text-white/50">{t.explore.walk.draft}</p>}
             </div>
           </motion.div>
         )}
@@ -158,7 +158,7 @@ export function WalkView({ walk, onClose }: { walk: ExploreWalk; onClose: () => 
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <button className={btn} {...hold(-1)}>◀ {t.explore.walk.backward}</button>
-              <button className={`${btn} ${frame.auto ? "bg-brand" : ""}`} onClick={() => { handle.current?.toggleAuto(); startAudio(); }}>
+              <button className={`${btn} ${frame.auto ? "border-gold bg-gold/25" : ""}`} onClick={() => { handle.current?.toggleAuto(); startAudio(); }}>
                 {frame.auto ? `❚❚ ${t.explore.walk.pause}` : `▶ ${t.explore.walk.auto}`}
               </button>
               <button className={btn} {...hold(1)}>{t.explore.walk.forward} ▶</button>
@@ -173,11 +173,11 @@ export function WalkView({ walk, onClose }: { walk: ExploreWalk; onClose: () => 
       <AnimatePresence>
         {about && (
           <motion.div className="absolute inset-0 z-30 grid place-items-center bg-black/70 p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setAbout(false)}>
-            <div className="max-w-lg rounded-3xl border border-white/15 bg-night p-6 text-sm leading-relaxed text-white/80" onClick={(e) => e.stopPropagation()}>
-              <h3 className="font-display text-2xl font-semibold text-white">{t.explore.walk.honesty}</h3>
+            <div className="max-w-lg rounded-[20px] border border-white/15 bg-night p-6 text-sm leading-relaxed text-white/80" onClick={(e) => e.stopPropagation()}>
+              <h3 className="font-display text-[26px] font-normal tracking-[-0.02em] text-white">{t.explore.walk.honesty}</h3>
               <p className="mt-3">{L(walk.honesty)}</p>
               <p className="mt-3 text-white/60">{L(walk.credits)} <a className="text-gold underline" href={walk.source} target="_blank" rel="noopener noreferrer">YouTube ↗</a></p>
-              <button onClick={() => setAbout(false)} className="mt-5 rounded-full bg-white/10 px-4 py-2 font-semibold text-white hover:bg-white/20">{t.close}</button>
+              <button onClick={() => setAbout(false)} className="mt-5 rounded-full bg-white/10 px-4 py-2 font-medium text-white hover:bg-white/20">{t.close}</button>
             </div>
           </motion.div>
         )}

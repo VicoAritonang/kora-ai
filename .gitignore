@@ -17,3 +17,4 @@ data/explore/raw/
 
 # Source package of the Uhud/Nabawi recordings (1.5 GB); only its light assets live in web/public/explore/media
 madinah-nabawi-uhud.zip
+.media-src/

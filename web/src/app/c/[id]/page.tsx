@@ -1,8 +1,8 @@
 "use client";
 import { use } from "react";
-import { ConversationWorkspace } from "@/features/workspace/ConversationWorkspace";
+import { TripPage } from "@/features/trip/TripPage";
 
 export default function ConversationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  return <ConversationWorkspace key={id} id={id} />;
+  return <TripPage key={id} id={id} />;
 }

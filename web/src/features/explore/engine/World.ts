@@ -8,27 +8,53 @@ import { pass } from "three/tsl";
 import { bloom } from "three/examples/jsm/tsl/display/BloomNode.js";
 import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import type { ExploreAction, ExploreCity, ExploreHotel, ExplorePlace, ExplorePoi, ExploreProfile } from "@/lib/api/client";
-import { buildCity, type BuildingInfo, type CityGeo, type CityModel } from "./city";
+import { buildCityLite, LITE_SUN } from "./cityLite";
+import { buildCity, gradeRoads, type BuildingInfo, type CityGeo, type CityModel, type CitySkip } from "./city";
 import { CompanionOrb } from "./companion3d";
 import { DEM } from "./dem";
-import { routeMaterial, sharedUniforms, terrainMaterial, type Shared } from "./materials";
+import { focusCity, LITE_FOCUS, type Focus } from "./focus";
+import { flatLiteMaterial, pathMaterial, sharedUniforms, terrainMaterial, type Shared } from "./materials";
 import { buildModel, NIGHT_GLOW, palette, type Built, type Palette } from "./models";
+import { RoadNet } from "./roadnet";
 import { Sky, type TimeOfDay } from "./sky";
-import { drape, ribbon, Terrain } from "./terrain";
+import { drape, pathGeometry, ribbon, Terrain } from "./terrain";
 import { buildNabawi, type NabawiModel } from "./nabawi";
 import { nabawiSite, type NabawiSite } from "./nabawi/site";
+import { QUALITY, type Quality, type QualityPreset } from "./quality";
 
 export type Zoom = "wide" | "close" | "street";
-export type WorldCallbacks = { onSelect: (id: string | null) => void; onReady?: () => void };
+/** Stages of building a city, for the loading veil. */
+export type BuildStage = "data" | "terrain" | "streets" | "buildings" | "places" | "shaders";
+export type WorldCallbacks = {
+  onSelect: (id: string | null) => void;
+  onReady?: () => void;
+  /** In "street view" pick mode, a click on the map gives its place on Earth. */
+  onPick?: (p: { lat: number; lon: number; heading: number }) => void;
+};
+/** A numbered stop of a day drawn on the map (day-by-day mode). */
+export type DayStop = { id: string; n: number };
 
-type Label = { id: string; el: HTMLButtonElement; anchor: THREE.Vector3; rank: number; kind: string; maxDist: number; w: number };
+// The fine, street-graded terrain square over each city (scene metres),
+// sized to the OpenStreetMap extract.
+const CORE: Record<string, { cx: number; cz: number; half: number; cell: number }> = {
+  MAK: { cx: 0, cz: 0, half: 3400, cell: 16 },
+  MED: { cx: 0, cz: -600, half: 4500, cell: 18 },
+};
+// How far the camera may pull back over a city, and how far past the
+// places it may pan. The views stay on the two cities (and stay light).
+const CITY_MAX_DIST = 9000;
+const BOUNDS_MARGIN = 1500;
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+
+type Label = { id: string; el: HTMLButtonElement; anchor: THREE.Vector3; rank: number; kind: string; maxDist: number; w: number; away?: boolean };
 type Landmark = { place: ExplorePlace; built: Built | null; anchor: THREE.Vector3; base: THREE.Vector3 };
-type Spot = { id: string; kind: string; name: string; anchor: THREE.Vector3; sub?: string; stars?: number };
+type Spot = { id: string; kind: string; name: string; anchor: THREE.Vector3; sub?: string; stars?: number; away?: boolean };
 type View = { target: THREE.Vector3; dist: number; phi: number; theta: number };
 type Tween = { t: number; dur: number; from: View; to: View; done: () => void };
 
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-const MODE_COLOR: Record<string, string> = { walk: "#ffd27a", car: "#2bd4a4", train: "#f3f7ff" };
+// Saturated enough to read on pale stone and sand.
+const MODE_COLOR: Record<string, string> = { walk: "#ffae1a", car: "#1fc79a", train: "#f3f7ff" };
 const PIN: Record<string, string> = {
   hotel: "#ffd27a", restaurant: "#ff8a4c", fast_food: "#ff5a4c", cafe: "#c98a5a", food_court: "#ff8a4c", park: "#6ccf6a",
   attraction: "#b48cff", mall: "#6aa8ff", mosque: "#2bd4a4",
@@ -81,19 +107,38 @@ export class World {
   private envTarget: THREE.RenderTarget | null = null;
   private envDirty = true;
   private envBusy = false;
+  private net: RoadNet | null = null;
+  private bounds: { x0: number; x1: number; z0: number; z1: number } | null = null;
+  private markers: { mesh: THREE.Object3D; scale: number }[] = [];
+  private radiusLabel: HTMLDivElement | null = null;
+  private radiusAt: THREE.Vector3 | null = null;
+  private stopLabels: { el: HTMLDivElement; anchor: THREE.Vector3 }[] = [];
+  private picking = false;
+  /** Lite: the disc that is drawn (null in full and over the region map). */
+  private focus: Focus | null = null;
+  /** Lite: a pointer on the rim toward a selected place outside the disc. */
+  private edgeHint: { el: HTMLDivElement; anchor: THREE.Vector3 | null } | null = null;
+  /** Drawing quality (fixed for the life of the renderer). */
+  readonly quality: Quality;
+  private readonly q: QualityPreset;
+  private lastDraw = 0;
+  private activeUntil = 0;
 
   private constructor(
     private readonly host: HTMLElement,
     private readonly labelLayer: HTMLElement,
     private readonly cb: WorldCallbacks,
     renderer: THREE.WebGPURenderer,
+    quality: Quality,
   ) {
     this.renderer = renderer;
+    this.quality = quality;
+    this.q = QUALITY[quality];
     this.backend = (renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend ? "WebGPU" : "WebGL2";
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.q.pixelRatio));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     // Sun shadows, fitted to the view each frame (see fitShadow).
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = this.q.shadows;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMappingExposure = 1.05;
     renderer.domElement.className = "absolute inset-0 h-full w-full touch-none";
@@ -106,6 +151,8 @@ export class World {
     this.controls.maxPolarAngle = 1.42;
     this.controls.zoomToCursor = true;
     this.controls.screenSpacePanning = false;
+    // Lite draws only as often as needed: faster while the view moves.
+    this.controls.addEventListener("change", this.wake);
 
     this.scene.add(this.cityGroup, this.overlay, this.orb.group);
     this.selRing = new THREE.Mesh(
@@ -117,7 +164,7 @@ export class World {
     this.scene.add(this.selRing);
 
     // Bloom lifts the lights at dusk and night: windows, lit marble, the ring.
-    try {
+    if (this.q.bloom) try {
       const scenePass = pass(this.scene, this.camera);
       const color = scenePass.getTextureNode("output");
       const b = bloom(color, 0.0, 0.45, 0.82);
@@ -130,17 +177,25 @@ export class World {
     const el = renderer.domElement;
     el.addEventListener("pointerdown", this.onDown);
     el.addEventListener("pointerup", this.onUp);
+    el.addEventListener("pointermove", this.wake);
+    el.addEventListener("wheel", this.wake, { passive: true });
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
     this.resize();
     renderer.setAnimationLoop(this.loop);
   }
 
-  static async create(host: HTMLElement, labelLayer: HTMLElement, cb: WorldCallbacks): Promise<World> {
-    const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: "high-performance" });
+  static async create(host: HTMLElement, labelLayer: HTMLElement, cb: WorldCallbacks, quality: Quality = "full"): Promise<World> {
+    const q = QUALITY[quality];
+    const renderer = new THREE.WebGPURenderer({ antialias: q.antialias, powerPreference: q.powerPreference });
     await renderer.init();
-    return new World(host, labelLayer, cb, renderer);
+    return new World(host, labelLayer, cb, renderer, quality);
   }
+
+  /** Something is moving: draw at the active rate for a moment. */
+  private wake = () => {
+    this.activeUntil = performance.now() + 600;
+  };
 
   // ------------------------------------------------------------ setup ----
 
@@ -163,18 +218,28 @@ export class World {
     const lm = this.landmarks.get(id);
     if (lm) return this.locale === "id" ? lm.place.name.id : lm.place.name.en;
     const s = this.spotIndex.get(id);
-    return s !== undefined ? this.spots[s]!.name : undefined;
+    if (s !== undefined) return this.spots[s]!.name;
+    const poi = this.profile?.pois?.find((q) => q.id === id);
+    return poi ? poi.name.en || poi.name.ar : undefined;
   }
 
   /** Builds a city scene from its real-world data. */
-  async setCity(id: string, time: TimeOfDay) {
+  /** Builds a city in stages, yielding a frame between them so the page
+   * stays responsive and the veil can say what is happening. */
+  async setCity(id: string, time: TimeOfDay, onStage?: (s: BuildStage) => void) {
     const p = this.profile;
     const city = p?.cities.find((c) => c.id === id);
     if (!p || !city) return;
     const token = ++this.buildToken;
+    const stage = async (s: BuildStage) => {
+      onStage?.(s);
+      await nextFrame();
+      return token === this.buildToken;
+    };
+    if (!(await stage("data"))) return;
     const geo = (await fetch(`/explore/osm/${CITY_FILE[id]}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)) as CityGeo | null;
     const dem = geo?.terrain ? await DEM.load(geo.terrain) : null;
-    if (token !== this.buildToken) return;
+    if (!(await stage("terrain"))) return;
     this.clearCity();
     this.city = city;
     const region = city.id === "HJZ";
@@ -183,22 +248,46 @@ export class World {
     const places = p.places.filter((x) => x.city === city.id);
     const osm = !!geo && geo.buildings.length > 0;
 
+    const lite = this.quality === "lite";
+    // Lite draws one disc around the main mosque and nothing else (focus.ts).
+    const spec = lite && osm && geo ? LITE_FOCUS[city.id] : undefined;
+    const mosque = places.find((x) => x.id === city.mosque);
+    const focus = spec && geo && mosque ? focusCity(geo, t.frame.xz(mosque.lat, mosque.lon), spec) : null;
+    this.focus = focus;
+
     // Madinah: the Prophet's Mosque is drawn by its own module on a level
-    // precinct; the generic city skips what it replaces.
+    // precinct; the generic city skips what it replaces. Lite keeps it too
+    // (it is what the traveller came for), without the crowd.
     this.site = null;
-    if (osm && geo && city.id === "MED") {
-      const mp = places.find((x) => x.id === city.mosque);
-      const site = mp ? nabawiSite(geo, t, t.frame.xz(mp.lat, mp.lon)) : null;
+    if (osm && geo && city.id === "MED" && mosque) {
+      const site = nabawiSite(geo, t, t.frame.xz(mosque.lat, mosque.lon));
       if (site) {
         const pz = site.plaza;
         t.flatten({ x0: pz.x0 - 30, x1: pz.x1 + 30, z0: pz.z0 - 30, z1: pz.z1 + 30, y: site.y - 0.3, blend: 140 });
         this.site = site;
       }
     }
-    const terrainMesh = t.mesh(terrainMaterial(this.u), region ? 240 : 440);
-    terrainMesh.receiveShadow = true;
+    const st0 = this.site;
+    const inPlaza0 = (pts: [number, number][]) =>
+      !!st0 && pts.every(([x, z]) => x > st0.plaza.x0 && x < st0.plaza.x1 && z > st0.plaza.z0 && z < st0.plaza.z1);
+    const skip: CitySkip = st0 ? { building: (i) => st0.skip.has(i), road: inPlaza0, area: inPlaza0 } : {};
+    const core = CORE[city.id];
+    // A coarse mesh to the horizon; over the city a fine one, graded under
+    // the streets so they lie on the ground instead of cutting through it.
+    // Lite: the disc alone, at the full mode's street-grade cell.
+    const terrainMat = lite ? flatLiteMaterial(this.u) : terrainMaterial(this.u);
+    const terrainMesh =
+      focus && geo && core
+        ? t.disc(terrainMat, { cx: focus.centre[0], cz: focus.centre[1], r: focus.radius, cell: core.cell, roads: gradeRoads(geo, skip) })
+        : t.mesh(
+            terrainMat,
+            region ? 240 : this.q.coarseSegments,
+            osm && geo && core ? { ...core, cell: core.cell * this.q.coreCellScale, roads: gradeRoads(geo, skip) } : undefined,
+          );
+    if (lite) bakeHillshade(terrainMesh);
     this.cityGroup.add(terrainMesh);
-    if (city.coast?.length) {
+    if (!(await stage("buildings"))) return;
+    if (city.coast?.length && !focus) {
       const sea = new THREE.Mesh(
         new THREE.PlaneGeometry(city.extent * 2.4, city.extent * 2.4).rotateX(-Math.PI / 2),
         new THREE.MeshStandardNodeMaterial({ color: "#1f6f86", roughness: 0.25, metalness: 0.1 }),
@@ -207,37 +296,58 @@ export class World {
       this.cityGroup.add(sea);
     }
     if (osm && geo) {
-      const st = this.site;
-      const inPlaza = (pts: [number, number][]) =>
-        !!st && pts.every(([x, z]) => x > st.plaza.x0 && x < st.plaza.x1 && z > st.plaza.z0 && z < st.plaza.z1);
-      this.model = buildCity(geo, t, this.u, st ? { building: (i) => st.skip.has(i), road: inPlaza, area: inPlaza } : {});
+      const pause = async (s: "roads" | "areas") => {
+        if (s === "roads") await stage("streets");
+      };
+      let model: CityModel;
+      if (focus) {
+        // The heroes (main mosque, Kaaba, clock tower) with the full
+        // renderer, everything else in the disc with the lite one.
+        const none = () => true;
+        const hero = await buildCity(geo, t, this.u, { building: (i) => !focus.hero(i) || !!skip.building?.(i), road: none, area: none, minaret: (x, z) => !focus.inside(x, z) }, async () => undefined);
+        const rest = await buildCityLite(geo, t, this.u, { ...skip, minaret: none }, pause, focus);
+        model = mergeModels(rest, hero);
+      } else if (lite) model = await buildCityLite(geo, t, this.u, skip, pause);
+      else model = await buildCity(geo, t, this.u, skip, pause);
+      if (token !== this.buildToken) {
+        model.dispose();
+        return;
+      }
+      this.model = model;
+      this.net = RoadNet.build(geo);
       this.model.group.traverse((o) => {
         const m = o as THREE.Mesh;
         if (!m.isMesh) return;
         m.receiveShadow = true;
-        m.castShadow = m.name !== "roads" && !(m.material as THREE.Material).polygonOffset;
+        m.castShadow = m.name !== "roads" && m.name !== "areas";
       });
       this.cityGroup.add(this.model.group);
     }
     if (this.site) {
-      this.nabawi = buildNabawi(this.site, this.u);
+      this.nabawi = buildNabawi(this.site, this.u, { crowd: this.q.crowd });
       this.cityGroup.add(this.nabawi.group);
     }
-    // The Haramain railway (and, in the overview, the main roads).
+    // The Haramain railway (and, in the overview, the main roads). Lite:
+    // only what crosses the disc, cut at its rim.
     for (const r of city.roads) {
       if (r.kind === "ring" || (osm && r.kind !== "rail")) continue;
-      const pts = (r.points ?? []).map((q) => t.frame.xz(q[0]!, q[1]!));
-      if (pts.length < 2) continue;
-      const w = region ? (r.kind === "rail" ? 1400 : 700) : 10;
-      const mat = new THREE.MeshStandardNodeMaterial({ color: region ? "#ffd27a" : "#4a4f55", emissive: new THREE.Color(region ? "#c9a24a" : "#000000") });
-      this.cityGroup.add(new THREE.Mesh(ribbon(drape(t, pts, region ? 2000 : 20, region ? 120 : 1.5), w), mat));
+      const all = (r.points ?? []).map((q) => t.frame.xz(q[0]!, q[1]!));
+      for (const pts of focus ? focus.clip(all, 8) : [all]) {
+        if (pts.length < 2) continue;
+        const w = region ? (r.kind === "rail" ? 1400 : 700) : 10;
+        const mat = new THREE.MeshStandardNodeMaterial({ color: region ? "#ffd27a" : "#4a4f55", emissive: new THREE.Color(region ? "#c9a24a" : "#000000") });
+        this.cityGroup.add(new THREE.Mesh(ribbon(drape(t, pts, region ? 2000 : 20, region ? 120 : 1.5), w), mat));
+      }
     }
 
+    if (!(await stage("places"))) return;
     // Landmarks: real buildings come from OSM; models fill what it lacks.
     for (const pl of places) {
       const [x, z] = t.frame.xz(pl.lat, pl.lon);
       const ground = t.surface(x, z);
-      const built = buildModel(pl.model, this.pal, { ground: (a, b) => t.surface(x + a, z + b) - ground, region, osm: osm && this.inOsm(geo!, x, z) });
+      // Lite: what lies outside the disc has no model (it lives in its card).
+      const away = !!focus && !focus.inside(x, z);
+      const built = away ? null : buildModel(pl.model, this.pal, { ground: (a, b) => t.surface(x + a, z + b) - ground, region, osm: osm && this.inOsm(geo!, x, z) });
       if (built) {
         built.group.position.set(x, ground, z);
         built.group.traverse((o) => (o.userData.id = pl.id));
@@ -263,8 +373,8 @@ export class World {
     this.sky = new Sky(1);
     this.scene.add(this.sky.dome, this.sky.stars, this.sky.sun, this.sky.sun.target, this.sky.hemi);
     const sun = this.sky.sun;
-    sun.castShadow = !region;
-    sun.shadow.mapSize.set(4096, 4096);
+    sun.castShadow = !region && this.q.shadows;
+    if (this.q.shadows) sun.shadow.mapSize.set(this.q.shadowMap, this.q.shadowMap);
     sun.shadow.bias = -0.00025;
     sun.shadow.normalBias = 0.6;
     this.envDirty = true;
@@ -273,13 +383,44 @@ export class World {
 
     const centre = places.find((x) => x.id === city.mosque);
     const [cx, cz] = centre ? t.frame.xz(centre.lat, centre.lon) : [0, 0];
-    const d0 = region ? city.extent * 1.5 : 2600;
+    // Lite: the whole disc fits the view when pulled back all the way.
+    const d0 = region ? city.extent * 1.5 : focus ? Math.min(2600, focus.radius * 1.75) : 2600;
     this.controls.minDistance = region ? 8000 : 40;
-    this.controls.maxDistance = city.extent * 2.6;
+    this.controls.maxDistance = region ? city.extent * 2.6 : focus ? focus.radius * 2.6 : Math.min(CITY_MAX_DIST, this.q.maxDist);
+    this.bounds = region || focus ? null : this.cityBounds(places, t);
     const target = new THREE.Vector3(cx, t.surface(cx, cz), cz);
     this.setView(target, d0, 1.08, 0.35);
     this.orb.place(target.clone().add(new THREE.Vector3(d0 * 0.2, d0 * 0.25, 0)));
+    // Compile every material now, behind the veil, so the first frames do
+    // not stall when it lifts.
+    if (!(await stage("shaders"))) return;
+    try {
+      await this.renderer.compileAsync(this.scene, this.camera);
+    } catch {
+      /* compiled on first use instead */
+    }
+    if (token !== this.buildToken) return;
     this.cb.onReady?.();
+  }
+
+  /** Where the camera may look: the places of the city and its mapped
+   * streets, plus a margin. */
+  private cityBounds(places: ExplorePlace[], t: Terrain) {
+    const b = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+    const add = (x: number, z: number) => {
+      b.x0 = Math.min(b.x0, x);
+      b.x1 = Math.max(b.x1, x);
+      b.z0 = Math.min(b.z0, z);
+      b.z1 = Math.max(b.z1, z);
+    };
+    for (const pl of places) add(...t.frame.xz(pl.lat, pl.lon));
+    const k = t.coreBox;
+    if (k) {
+      add(k.x0, k.z0);
+      add(k.x0 + k.size, k.z0 + k.size);
+    }
+    if (!Number.isFinite(b.x0)) return null;
+    return { x0: b.x0 - BOUNDS_MARGIN, x1: b.x1 + BOUNDS_MARGIN, z0: b.z0 - BOUNDS_MARGIN, z1: b.z1 + BOUNDS_MARGIN };
   }
 
   private inOsm(geo: CityGeo, x: number, z: number) {
@@ -305,7 +446,12 @@ export class World {
       const name = x.name.en || x.name.ar || (x.kind === "park" ? (this.locale === "id" ? "Taman" : "Park") : x.kind);
       this.spots.push({ id: x.id, kind: x.kind, name, anchor: anchor(x.id, x.lat, x.lon), sub: x.price ? `SAR ${x.price[0]}–${x.price[1]}` : undefined });
     }
-    this.spots.forEach((s, i) => this.spotIndex.set(s.id, i));
+    const f = this.focus;
+    this.spots.forEach((s, i) => {
+      this.spotIndex.set(s.id, i);
+      // Lite: places beyond the disc keep their card, not a pin.
+      if (f && !f.inside(s.anchor.x, s.anchor.z)) s.away = true;
+    });
     if (!this.spots.length) return;
     const pins = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicNodeMaterial({ color: "#ffffff" }), this.spots.length);
     const c = new THREE.Color();
@@ -326,7 +472,7 @@ export class World {
     this.spots.forEach((s, i) => {
       const hot = this.hot.has(s.id) || this.selected === s.id;
       const far = s.anchor.distanceTo(target) > reach;
-      const show = this.showPois && (hot || (!far && (!anyHot || camDist < 900)));
+      const show = !s.away && this.showPois && (hot || (!far && (!anyHot || camDist < 900)));
       const d = this.camera.position.distanceTo(s.anchor);
       const sc = show ? Math.max(2.5, d * 0.0075) * (hot ? 1.7 : 1) : 0;
       pins.setMatrixAt(i, m4.makeScale(sc * 0.7, sc * 1.15, sc * 0.7).setPosition(s.anchor.x, s.anchor.y + sc * 1.4, s.anchor.z));
@@ -338,6 +484,8 @@ export class World {
     this.labelLayer.replaceChildren();
     this.labels = [];
     this.pool = [];
+    this.edgeHint = null;
+    this.radiusLabel = null;
     const city = this.city!;
     const region = city.id === "HJZ";
     for (const pl of places) {
@@ -347,6 +495,7 @@ export class World {
       this.labels.push({
         id: pl.id, el, anchor: lm.anchor, rank: main || pl.kind === "city" ? 0 : pl.kind === "gate" ? 3 : 1, kind: pl.kind,
         maxDist: region ? Infinity : pl.kind === "gate" ? 2200 : pl.model === "none" ? 1600 : Infinity, w: pl.name.en.length * 7 + 30,
+        away: !!this.focus && !this.focus.inside(lm.base.x, lm.base.z),
       });
     }
     // A pool of labels for the nearest real places (there are thousands).
@@ -376,6 +525,9 @@ export class World {
   private clearCity() {
     this.model?.dispose();
     this.model = null;
+    this.net = null;
+    this.bounds = null;
+    this.focus = null;
     this.nabawi?.dispose();
     this.nabawi = null;
     this.cityGroup.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
@@ -437,7 +589,44 @@ export class World {
       const b = this.model?.info[Number(id.slice(2))];
       if (b) return { anchor: new THREE.Vector3(b.centre.x, b.top + 4, b.centre.z), base: new THREE.Vector3(b.centre.x, b.top - b.height, b.centre.z), size: 300 };
     }
+    // A real place without a pin (small mosques), from its coordinates.
+    const poi = this.profile?.pois?.find((q) => q.id === id && q.city === this.city?.id);
+    if (poi && this.terrain) {
+      const a = this.model?.poiAnchor.get(id);
+      const [x, z] = a ? [a.x, a.z] : this.terrain.frame.xz(poi.lat, poi.lon);
+      const g = this.terrain.surface(x, z);
+      return { anchor: a?.clone() ?? new THREE.Vector3(x, g + 12, z), base: new THREE.Vector3(x, g, z), size: 300 };
+    }
     return null;
+  }
+
+  /** Lite: a place beyond the drawn disc (its card says so, with how far it
+   * lies from the main mosque); null when it is drawn, and always in full. */
+  away(id: string): { m: number } | null {
+    const f = this.focus;
+    const pt = f ? this.pointOf(id) : null;
+    if (!f || !pt || f.inside(pt.base.x, pt.base.z)) return null;
+    return { m: Math.round(f.dist(pt.base.x, pt.base.z)) };
+  }
+
+  /** Lite: the rim label toward a place beyond the disc (null hides it). */
+  private showEdge(x: number | null, z = 0, name?: string) {
+    const f = this.focus;
+    if (x === null || !f || !this.terrain || f.inside(x, z)) {
+      if (this.edgeHint) this.edgeHint.el.style.display = "none";
+      this.edgeHint = this.edgeHint && { ...this.edgeHint, anchor: null };
+      return;
+    }
+    const el = this.edgeHint?.el ?? document.createElement("div");
+    if (!this.edgeHint) {
+      el.className = "xl-edge";
+      this.labelLayer.appendChild(el);
+    }
+    const km = f.dist(x, z) / 1000;
+    const kmText = this.locale === "id" ? km.toFixed(1).replace(".", ",") : km.toFixed(1);
+    el.replaceChildren(document.createTextNode(name ?? ""), Object.assign(document.createElement("b"), { textContent: `${kmText} km →` }));
+    const [rx, rz] = f.rim(x, z, 8);
+    this.edgeHint = { el, anchor: new THREE.Vector3(rx, this.terrain.surface(rx, rz) + 6, rz) };
   }
 
   private spherical(): View {
@@ -457,6 +646,21 @@ export class World {
   flyTo(id: string, zoom: Zoom = "close"): Promise<void> {
     const pt = this.pointOf(id);
     if (!pt) return Promise.resolve();
+    const f = this.focus;
+    if (f && this.terrain && !f.inside(pt.base.x, pt.base.z)) {
+      // Lite: beyond the disc. Stop at the rim and look out toward it; the
+      // rim says what lies that way and how far.
+      const [rx, rz] = f.rim(pt.base.x, pt.base.z, 240);
+      const target = new THREE.Vector3(rx, this.terrain.surface(rx, rz), rz);
+      const theta = Math.atan2(f.centre[0] - rx, f.centre[1] - rz);
+      this.showEdge(pt.base.x, pt.base.z, this.nameOf(id));
+      const [ex, ez] = f.rim(pt.base.x, pt.base.z);
+      const edge = new THREE.Vector3(ex, target.y + 60, ez);
+      this.orb.go([edge], 2.2);
+      this.orb.pointAt(pt.anchor);
+      setTimeout(() => this.orb.pointAt(null), 4200);
+      return this.tweenTo({ target, dist: 1050, phi: 1.14, theta }, 2.4);
+    }
     const region = this.city?.id === "HJZ";
     const dist = region
       ? zoom === "wide" ? 140000 : 60000
@@ -481,6 +685,13 @@ export class World {
   }
 
   private frame(points: THREE.Vector3[], seconds = 1.8): Promise<void> {
+    // Lite: frame what is on the disc (the rest lives in the cards).
+    const f = this.focus;
+    if (f) {
+      const on = points.filter((p) => f.inside(p.x, p.z));
+      if (!on.length) return Promise.resolve();
+      points = on;
+    }
     const box = new THREE.Box3().setFromPoints(points);
     const c = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
@@ -498,37 +709,90 @@ export class World {
       this.overlay.remove(o);
       (o as THREE.Mesh).geometry?.dispose();
     }
+    this.markers = [];
     this.routeProgress = null;
     this.u.radiusOn.value = 0;
     this.radiusAnim = null;
+    this.radiusAt = null;
+    if (this.radiusLabel) this.radiusLabel.style.display = "none";
+    this.clearStops();
     this.hot.clear();
     this.orb.pointAt(null);
+    if (this.selected) this.select(this.selected);
+    else this.showEdge(null);
   }
 
-  /** Draws a route while the companion flies along it. */
-  async showRoute(a: Pick<ExploreAction, "points" | "mode" | "from" | "to">): Promise<void> {
+  /** The street route between two scene points, or null (off the network,
+   * or the overview map). */
+  private streetRoute(a: [number, number], b: [number, number], mode: string): [number, number][] | null {
+    if (!this.net || this.city?.id === "HJZ" || (mode !== "walk" && mode !== "car")) return null;
+    return this.net.route(a, b, mode);
+  }
+
+  /** A route as maps draw it: dots for walking, dashes for a car, lying on
+   * the streets, plus a faint copy where buildings hide it. */
+  private drawPath(xz: [number, number][], mode: string, tag: string) {
+    const t = this.terrain!;
+    const region = this.city?.id === "HJZ";
+    const pts = drape(t, xz, region ? 1500 : 4, region ? 300 : 0.5);
+    let len = 0;
+    for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z);
+    const colour = MODE_COLOR[mode] ?? "#ffd27a";
+    const style = mode === "walk" ? "dots" : "dashes";
+    const w = region ? { minW: 250, maxW: 3000 } : { minW: 1.1, maxW: 40 };
+    const geo = pathGeometry(pts);
+    const main = pathMaterial(this.u, colour, style, len, w);
+    const xray = pathMaterial(this.u, colour, style, len, { ...w, xray: true });
+    const mesh = new THREE.Mesh(geo, main.material);
+    const ghost = new THREE.Mesh(geo, xray.material);
+    mesh.renderOrder = 6;
+    ghost.renderOrder = 5;
+    mesh.frustumCulled = ghost.frustumCulled = false;
+    mesh.userData[tag] = ghost.userData[tag] = true;
+    this.overlay.add(ghost, mesh);
+    // Both copies reveal together.
+    const progress = { set value(v: number) { main.progress.value = v; xray.progress.value = v; }, get value() { return main.progress.value as number; } };
+    return { pts, len, progress, colour };
+  }
+
+  /** An end marker that keeps its size on screen. */
+  private marker(p: THREE.Vector3, colour: string, tag: string, kind: "start" | "end") {
+    const geo = kind === "start" ? new THREE.TorusGeometry(1, 0.32, 8, 32).rotateX(Math.PI / 2) : new THREE.CylinderGeometry(1, 1, 0.35, 32);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicNodeMaterial({ color: colour, depthTest: false, transparent: true, opacity: 0.95 }));
+    m.position.copy(p).setY(p.y + 0.6);
+    m.renderOrder = 7;
+    m.userData[tag] = true;
+    this.overlay.add(m);
+    this.markers.push({ mesh: m, scale: kind === "start" ? 0.009 : 0.008 });
+  }
+
+  /** Draws a route while the companion flies along it. Outside curated
+   * paths it follows the real streets (OSM); the card keeps the API's
+   * distance and minutes. */
+  async showRoute(a: Pick<ExploreAction, "points" | "mode" | "from" | "to"> & { curated?: string }): Promise<void> {
     const t = this.terrain;
     if (!t || !a.points?.length) return;
     for (const o of [...this.overlay.children]) if (o.userData.route) this.overlay.remove(o);
-    const region = this.city?.id === "HJZ";
-    const xz = a.points.map((p) => t.frame.xz(p[0]!, p[1]!));
-    const pts = drape(t, xz, region ? 1500 : 6, region ? 300 : 3);
-    let len = 0;
-    for (let i = 1; i < pts.length; i++) len += pts[i]!.distanceTo(pts[i - 1]!);
-    const width = region ? 1800 : THREE.MathUtils.clamp(len * 0.012, 7, 36);
-    const colour = MODE_COLOR[a.mode ?? "walk"] ?? "#ffd27a";
-    const { material, progress } = routeMaterial(this.u, colour, len, width * 2.2);
-    const mesh = new THREE.Mesh(ribbon(pts, width), material);
-    mesh.renderOrder = 4;
-    mesh.userData.route = true;
-    this.overlay.add(mesh);
-    this.routeProgress = progress;
-    for (const [p, col] of [[pts[0]!, "#ffffff"], [pts[pts.length - 1]!, colour]] as const) {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(width * 1.4, width * 1.4, width * 0.4, 24), new THREE.MeshBasicNodeMaterial({ color: col }));
-      m.position.copy(p);
-      m.userData.route = true;
-      this.overlay.add(m);
+    this.markers = this.markers.filter((m) => !m.mesh.userData.route);
+    const mode = a.mode ?? "walk";
+    let xz = a.points.map((p) => t.frame.xz(p[0]!, p[1]!));
+    if (!a.curated && xz.length === 2) xz = this.streetRoute(xz[0]!, xz[1]!, mode) ?? xz;
+    const f = this.focus;
+    if (f) {
+      // Lite: the part on the disc (the longest, if it leaves and comes
+      // back); the card keeps the whole distance and time, and the rim
+      // names the end that lies beyond.
+      const parts = f.clip(xz, 6);
+      if (!parts.length) return;
+      xz = parts.reduce((best, q) => (polyLen(q) > polyLen(best) ? q : best));
+      const far = [a.to, a.from].find((q) => q && !f.inside(...t.frame.xz(q.lat, q.lon)));
+      if (far) this.showEdge(...t.frame.xz(far.lat, far.lon), far.name);
     }
+    const { pts, len, progress, colour } = this.drawPath(xz, mode, "route");
+    this.routeProgress = progress;
+    this.marker(pts[0]!, "#ffffff", "route", "start");
+    this.marker(pts[pts.length - 1]!, colour, "route", "end");
+    const region = this.city?.id === "HJZ";
     await this.frame(pts, 1.6);
     const lift = this.camera.position.distanceTo(this.controls.target) * 0.06;
     const path = pts.filter((_, i) => i % Math.max(1, Math.floor(pts.length / 40)) === 0).map((p) => p.clone().add(new THREE.Vector3(0, lift, 0)));
@@ -545,13 +809,22 @@ export class World {
     const t = this.terrain;
     if (!t || !a.center || !a.radius_m) return;
     const [x, z] = t.frame.xz(a.center.lat, a.center.lon);
+    if (this.focus && !this.focus.inside(x, z)) return;
     const r = a.radius_m;
     this.u.center.value.set(x, z);
-    this.u.ringW.value = Math.max(6, r * 0.015);
     this.u.radiusOn.value = 1;
     this.radiusAnim = { to: r, t: 0 };
     this.hot = new Set((a.inside ?? []).map((n) => n.id));
     const y = t.surface(x, z);
+    this.radiusAt = new THREE.Vector3(x, y, z);
+    if (!this.radiusLabel) {
+      this.radiusLabel = document.createElement("div");
+      this.radiusLabel.className = "xl-radius";
+      this.labelLayer.appendChild(this.radiusLabel);
+    }
+    const km = r / 1000;
+    this.radiusLabel.textContent = r >= 1000 ? `${this.locale === "id" ? String(km).replace(".", ",") : km} km` : `${r} m`;
+    this.radiusLabel.style.display = "none";
     const ring = [0, 1, 2, 3].map((i) => new THREE.Vector3(x + Math.cos((i * Math.PI) / 2) * r, y, z + Math.sin((i * Math.PI) / 2) * r));
     await this.frame(ring, 1.8);
     const lift = this.camera.position.distanceTo(this.controls.target) * 0.05;
@@ -562,6 +835,109 @@ export class World {
     }
     await this.orb.go([loop[0]!], 0.8);
     await this.orb.go(loop.slice(1), 3.2, undefined, false);
+  }
+
+  // ------------------------------------------------------- day by day ---
+
+  /** Numbers the stops of a day on the map and joins them with a path along
+   * the streets (dots on foot, dashes by car when the hop is long). */
+  showStops(stops: DayStop[], onClick: (id: string) => void): THREE.Vector3[] {
+    this.clearStops();
+    const t = this.terrain;
+    if (!t) return [];
+    const pts: THREE.Vector3[] = [];
+    let prev: { p: THREE.Vector3 } | null = null;
+    for (const s of stops) {
+      const pt = this.pointOf(s.id);
+      if (!pt) continue;
+      const base = pt.base.clone();
+      // Lite: a stop beyond the disc has no marker (the day panel lists it);
+      // the path toward it runs to the rim.
+      const awayStop = !!this.focus && !this.focus.inside(base.x, base.z);
+      if (awayStop) {
+        if (prev && this.city?.id !== "HJZ") {
+          for (const piece of this.focus!.clip([[prev.p.x, prev.p.z], [base.x, base.z]], 6)) this.drawPath(piece, "car", "stops").progress.value = 1;
+        }
+        prev = { p: base };
+        continue;
+      }
+      const el = document.createElement("div");
+      el.className = "xl-stop";
+      el.innerHTML = `<b></b><span></span>`;
+      el.querySelector("b")!.textContent = String(s.n);
+      el.querySelector("span")!.textContent = this.nameOf(s.id) ?? "";
+      el.dataset.id = s.id;
+      el.onclick = (e) => {
+        e.stopPropagation();
+        onClick(s.id);
+      };
+      this.labelLayer.appendChild(el);
+      this.stopLabels.push({ el, anchor: pt.anchor.clone().lerp(base, 0.4) });
+      if (prev && this.city?.id !== "HJZ") {
+        const a: [number, number] = [prev.p.x, prev.p.z];
+        const b: [number, number] = [base.x, base.z];
+        const far = Math.hypot(b[0] - a[0], b[1] - a[1]) > 2500;
+        const mode = far ? "car" : "walk";
+        const xz = this.streetRoute(a, b, mode) ?? [a, b];
+        for (const piece of this.focus ? this.focus.clip(xz, 6) : [xz]) this.drawPath(piece, mode, "stops").progress.value = 1;
+      }
+      this.marker(base, "#cfb27f", "stops", "end");
+      prev = { p: base };
+      pts.push(pt.anchor, base);
+    }
+    return pts;
+  }
+
+  /** Marks the stop being told right now. */
+  focusStop(id: string | null) {
+    for (const s of this.stopLabels) s.el.classList.toggle("is-now", s.el.dataset.id === id);
+  }
+
+  clearStops() {
+    for (const s of this.stopLabels) s.el.remove();
+    this.stopLabels = [];
+    for (const o of [...this.overlay.children]) {
+      if (!o.userData.stops) continue;
+      this.overlay.remove(o);
+      (o as THREE.Mesh).geometry?.dispose();
+    }
+    this.markers = this.markers.filter((m) => !m.mesh.userData.stops);
+  }
+
+  /** Frames a set of points (the stops of a day). */
+  frameAll(points: THREE.Vector3[]) {
+    return points.length ? this.frame(points, 2) : Promise.resolve();
+  }
+
+  // ------------------------------------------------------ street view ---
+
+  /** Latitude/longitude of a place, hotel, real place or building. */
+  latLonOf(id: string): { lat: number; lon: number } | null {
+    const pt = this.pointOf(id);
+    if (!pt || !this.terrain) return null;
+    const [lat, lon] = this.terrain.frame.latlon(pt.base.x, pt.base.z);
+    return { lat, lon };
+  }
+
+  /** The compass heading the camera looks along (0 = north, 90 = east). */
+  heading(): number {
+    const d = new THREE.Vector3().subVectors(this.controls.target, this.camera.position);
+    // Scene x = east, z = south.
+    return (THREE.MathUtils.radToDeg(Math.atan2(d.x, -d.z)) + 360) % 360;
+  }
+
+  /** The point on Earth under the middle of the view. */
+  viewCentre(): { lat: number; lon: number } | null {
+    if (!this.terrain) return null;
+    const [lat, lon] = this.terrain.frame.latlon(this.controls.target.x, this.controls.target.z);
+    return { lat, lon };
+  }
+
+  /** While on, a click on the map reports where on Earth it landed
+   * (onPick) instead of selecting. */
+  setPicking(on: boolean) {
+    this.picking = on;
+    this.renderer.domElement.style.cursor = on ? "crosshair" : "";
   }
 
   /** Highlights hotels or places to eat and frames them. */
@@ -578,7 +954,9 @@ export class World {
   select(id: string | null) {
     this.selected = id;
     const pt = id ? this.pointOf(id) : null;
-    this.selRing.visible = !!pt;
+    const away = !!pt && !!this.focus && !this.focus.inside(pt.base.x, pt.base.z);
+    this.showEdge(away ? pt!.base.x : null, pt?.base.z, id ? this.nameOf(id) : undefined);
+    this.selRing.visible = !!pt && !away;
     if (pt) {
       this.selRing.position.copy(pt.base).setY(pt.base.y + 2);
       this.selRing.userData.size = Math.min(pt.size * 0.12, this.city?.id === "HJZ" ? 20000 : 120) + 18;
@@ -595,6 +973,24 @@ export class World {
 
   // ------------------------------------------------------------- loop ----
 
+  /** Lite: when frames come slower than asked while moving, draw fewer
+   * pixels (down to 60 %); when there is room again, go back up. */
+  private scale = 1;
+  private slow = 0;
+  private adapt(interval: number, fps: number) {
+    if (fps <= 0 || interval > 500) return;
+    const target = 1000 / fps;
+    this.slow += interval > target * 1.5 ? 1 : interval < target * 1.1 ? -1 : 0;
+    if (this.slow > 20 && this.scale > 0.6) this.setScale(this.scale - 0.1);
+    else if (this.slow < -90 && this.scale < 1) this.setScale(this.scale + 0.1);
+  }
+  private setScale(k: number) {
+    this.scale = Math.round(Math.min(1, Math.max(0.6, k)) * 10) / 10;
+    this.slow = 0;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.q.pixelRatio) * this.scale);
+    this.resize();
+  }
+
   private resize() {
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
@@ -607,6 +1003,14 @@ export class World {
   private loop = () => {
     if (!this.running) return;
     const now = performance.now();
+    // Lite: a frame budget. Moving (camera, a flight, an animation being
+    // drawn) gets the active rate; a still view only a few frames a second
+    // (the orb and the flowing routes keep living, slowly).
+    const busy = now < this.activeUntil || !!this.tween || !!this.radiusAnim || this.orb.isTravelling() || this.orb.thinking || (this.sky ? !this.sky.settled : false);
+    const fps = busy ? this.q.activeFps : this.q.idleFps;
+    if (fps > 0 && now - this.lastDraw < 1000 / fps - 2) return;
+    if (busy && this.quality === "lite") this.adapt(now - this.lastDraw, fps);
+    this.lastDraw = now;
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     this.time += dt;
@@ -632,7 +1036,36 @@ export class World {
         this.controls.enabled = true;
         tw.done();
       }
-    } else this.controls.update();
+    } else {
+      this.controls.update();
+      // Keep the view over the city: the point looked at stays inside the
+      // city's bounds (the camera moves with it, so nothing jumps).
+      const b = this.bounds;
+      const f = this.focus;
+      if (f) {
+        // Lite: the point looked at stays over the disc.
+        const tg = this.controls.target;
+        const lim = f.radius * 0.92;
+        const d = f.dist(tg.x, tg.z);
+        if (d > lim) {
+          const [nx, nz] = f.rim(tg.x, tg.z, f.radius - lim);
+          this.camera.position.x += nx - tg.x;
+          this.camera.position.z += nz - tg.z;
+          tg.x = nx;
+          tg.z = nz;
+        }
+      } else if (b) {
+        const tg = this.controls.target;
+        const dx = THREE.MathUtils.clamp(tg.x, b.x0, b.x1) - tg.x;
+        const dz = THREE.MathUtils.clamp(tg.z, b.z0, b.z1) - tg.z;
+        if (dx || dz) {
+          tg.x += dx;
+          tg.z += dz;
+          this.camera.position.x += dx;
+          this.camera.position.z += dz;
+        }
+      }
+    }
     const t = this.terrain;
     if (t) {
       const g = t.surface(this.camera.position.x, this.camera.position.z);
@@ -641,12 +1074,31 @@ export class World {
     const d = this.camera.position.distanceTo(this.controls.target);
     const ext = this.city?.extent ?? 10000;
     this.camera.near = THREE.MathUtils.clamp(d * 0.01, 0.5, 4000);
-    this.camera.far = Math.max(d * 30, ext * 5);
+    if (this.city?.id === "HJZ") {
+      this.camera.far = Math.max(d * 30, ext * 5);
+      if (this.scene.fog) {
+        const f = this.scene.fog as THREE.Fog;
+        f.near = d * 1.6;
+        f.far = d * 1.6 + ext * 3.2;
+      }
+    } else {
+      // Over a city the view ends in haze a few kilometres past what is
+      // looked at: less to draw, and a much finer depth buffer.
+      const fogNear = d * 0.9 + 1800;
+      const fogFar = d * 1.25 + this.q.fogFar;
+      this.camera.far = fogFar * 1.08;
+      if (this.scene.fog) {
+        const f = this.scene.fog as THREE.Fog;
+        f.near = fogNear;
+        f.far = fogFar;
+      }
+    }
     this.camera.updateProjectionMatrix();
-    if (this.scene.fog) {
-      const f = this.scene.fog as THREE.Fog;
-      f.near = d * 1.6;
-      f.far = d * 1.6 + ext * 3.2;
+    // The radius ring keeps a readable width on screen.
+    this.u.ringW.value = THREE.MathUtils.clamp(d * 0.0032, 2, Math.max(4, (this.u.radius.value as number) * 0.04));
+    for (const m of this.markers) {
+      const s = Math.max(1.5, this.camera.position.distanceTo(m.mesh.position) * m.scale);
+      m.mesh.scale.setScalar(s);
     }
     if (this.sky) {
       const R = this.camera.far * 0.9;
@@ -664,6 +1116,13 @@ export class World {
       this.nabawi?.update(dt, this.sky.night, this.sky.day);
     }
     this.u.time.value = this.time;
+    if (this.quality === "lite" && this.sky) {
+      // The time of day as one colour over the baked light: warm at dawn
+      // and dusk, deep blue at night.
+      const n = this.sky.night;
+      const warm = (1 - this.sky.day) * (1 - n);
+      (this.u.tint.value as THREE.Color).setRGB(1 - warm * 0.08 - n * 0.82, 1 - warm * 0.22 - n * 0.78, 1 - warm * 0.36 - n * 0.66);
+    }
     if (this.radiusAnim) {
       const ra = this.radiusAnim;
       ra.t = Math.min(1, ra.t + dt / 1.4);
@@ -713,6 +1172,7 @@ export class World {
   /** Image-based light from the current sky, for reflections on marble,
    * gold and metal domes; rebuilt when the time of day has settled. */
   private updateEnvironment() {
+    if (!this.q.reflections) return;
     const sky = this.sky;
     if (!sky || !this.envDirty || this.envBusy || !sky.settled) return;
     this.envDirty = false;
@@ -747,6 +1207,7 @@ export class World {
     // Real places near the view's centre compete for the label pool.
     const reach = Math.min(1400, Math.max(500, camDist * 0.9));
     for (const s of this.spots) {
+      if (s.away) continue;
       const hot = this.hot.has(s.id) || this.selected === s.id;
       if (!this.showPois && !hot) continue;
       if (!hot && (camDist > 2600 || s.anchor.distanceTo(this.controls.target) > reach)) continue;
@@ -756,10 +1217,13 @@ export class World {
     }
     items.sort((a, b) => Number(b.hot) - Number(a.hot) || a.rank - b.rank || a.dist - b.dist);
     let free = 0;
-    const budget = camDist > 1800 ? 10 : camDist > 900 ? 18 : camDist > 450 ? 30 : this.pool.length;
+    const full = camDist > 1800 ? 10 : camDist > 900 ? 18 : camDist > 450 ? 30 : this.pool.length;
+    // Lite keeps fewer labels on screen (each is a DOM element moved per frame).
+    const budget = this.quality === "lite" ? Math.min(full, camDist > 900 ? 8 : 16) : full;
     const shown = new Set<HTMLButtonElement>();
     for (const it of items) {
       const l = it.label;
+      if (l?.away) continue;
       let show = (this.showLabels || it.hot) && (it.hot || !l || it.dist <= l.maxDist);
       if (show) {
         v.copy(it.anchor).project(this.camera);
@@ -794,6 +1258,35 @@ export class World {
     }
     for (const l of this.labels) if (!shown.has(l.el) && l.el.style.display !== "none") l.el.style.display = "none";
     for (const el of this.pool) if (!shown.has(el) && el.style.display !== "none") el.style.display = "none";
+    this.updateOverlayLabels(w, h);
+  }
+
+  /** The radius written on its ring (the edge nearest the camera) and the
+   * numbered stops of a day. */
+  private updateOverlayLabels(w: number, h: number) {
+    const v = new THREE.Vector3();
+    const place = (el: HTMLElement, p: THREE.Vector3, dy: number, ax = "-50%") => {
+      v.copy(p).project(this.camera);
+      const on = v.z < 1 && v.z > -1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
+      el.style.display = on ? "" : "none";
+      if (on) el.style.transform = `translate3d(${((v.x * 0.5 + 0.5) * w).toFixed(1)}px, ${((-v.y * 0.5 + 0.5) * h + dy).toFixed(1)}px, 0) translate(${ax}, -50%)`;
+    };
+    const c = this.radiusAt;
+    const el = this.radiusLabel;
+    if (el && c && this.u.radiusOn.value) {
+      const r = this.u.radius.value as number;
+      let dx = this.camera.position.x - c.x;
+      let dz = this.camera.position.z - c.z;
+      const l = Math.hypot(dx, dz) || 1;
+      dx /= l;
+      dz /= l;
+      const x = c.x + dx * r;
+      const z = c.z + dz * r;
+      place(el, new THREE.Vector3(x, this.terrain?.surface(x, z) ?? c.y, z), 0);
+    }
+    for (const s of this.stopLabels) place(s.el, s.anchor, 0, "-13px");
+    const e = this.edgeHint;
+    if (e?.anchor) place(e.el, e.anchor, -18);
   }
 
   // ----------------------------------------------------------- picking ---
@@ -809,6 +1302,16 @@ export class World {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     this.ray.setFromCamera(ndc, this.camera);
+    if (this.picking && this.terrain) {
+      // Street view: where on Earth the click landed, facing the way the
+      // camera looks.
+      const hit = this.ray.intersectObjects(this.cityGroup.children, true)[0];
+      if (hit) {
+        const [lat, lon] = this.terrain.frame.latlon(hit.point.x, hit.point.z);
+        this.cb.onPick?.({ lat, lon, heading: this.heading() });
+      }
+      return;
+    }
     if (this.pins) {
       const hit = this.ray.intersectObject(this.pins, false)[0];
       if (hit?.instanceId !== undefined) {
@@ -819,7 +1322,7 @@ export class World {
     const targets = this.cityGroup.children.filter((o) => o.name !== "roads");
     for (const h of this.ray.intersectObjects(targets, true)) {
       if (h.object.name === "buildings" && h.faceIndex != null && this.model) {
-        const bi = this.model.buildingAt(h.faceIndex);
+        const bi = this.model.buildingAt(h.faceIndex, h.object);
         const b = this.model.info[bi];
         if (b) {
           this.cb.onSelect(b.poi ?? `b:${bi}`);
@@ -843,6 +1346,9 @@ export class World {
     const el = this.renderer.domElement;
     el.removeEventListener("pointerdown", this.onDown);
     el.removeEventListener("pointerup", this.onUp);
+    el.removeEventListener("pointermove", this.wake);
+    el.removeEventListener("wheel", this.wake);
+    this.controls.removeEventListener("change", this.wake);
     this.clearCity();
     this.envTarget?.dispose();
     this.pmrem?.dispose();
@@ -852,4 +1358,45 @@ export class World {
     el.remove();
     this.labelLayer.replaceChildren();
   }
+}
+
+const polyLen = (q: [number, number][]) => {
+  let l = 0;
+  for (let i = 1; i < q.length; i++) l += Math.hypot(q[i]![0] - q[i - 1]![0], q[i]![1] - q[i - 1]![1]);
+  return l;
+};
+
+/** Lite: the disc's city from two builders (heroes in full, the rest lite)
+ * as one model; building indices are shared, so picking asks the right one. */
+function mergeModels(rest: CityModel, hero: CityModel): CityModel {
+  const group = new THREE.Group();
+  group.add(rest.group, hero.group);
+  return {
+    group,
+    buildingMesh: hero.buildingMesh,
+    buildingAt: (face, mesh) => (mesh && mesh === hero.buildingMesh ? hero.buildingAt(face, mesh) : rest.buildingAt(face, mesh)),
+    info: rest.info,
+    poiAnchor: rest.poiAnchor,
+    mainOutline: rest.mainOutline ?? hero.mainOutline,
+    dispose: () => {
+      rest.dispose();
+      hero.dispose();
+    },
+  };
+}
+
+/** Lite terrain: sunlight baked into the vertex colours (unlit material). */
+function bakeHillshade(group: THREE.Object3D) {
+  group.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const n = m.geometry.attributes.normal as THREE.BufferAttribute | undefined;
+    const c = m.geometry.attributes.color as THREE.BufferAttribute | undefined;
+    if (!n || !c) return;
+    for (let i = 0; i < c.count; i++) {
+      const lit = 0.58 + 0.5 * Math.max(0, n.getX(i) * LITE_SUN.x + n.getY(i) * LITE_SUN.y + n.getZ(i) * LITE_SUN.z);
+      c.setXYZ(i, Math.min(1, c.getX(i) * lit), Math.min(1, c.getY(i) * lit), Math.min(1, c.getZ(i) * lit));
+    }
+    c.needsUpdate = true;
+  });
 }

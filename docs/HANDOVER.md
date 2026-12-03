@@ -1,8 +1,84 @@
 # Serah terima — Kora AI (market Saudi: Rihla + Jelajah 3D)
 
-Status per **24 November 2026**. Dokumen ini untuk tim yang melanjutkan proyek. Targetnya ±60% dari standar serah terima tim IT kami: cukup untuk menjalankan, memahami, dan melanjutkan tanpa pemilik lama. Bagian "Yang belum ada" mendaftar 40% sisanya.
+Status per **3 Desember 2026** (§0 adalah pembaruan terbaru; §1–§9 dari 24 November 2026 masih berlaku kecuali disebut lain). Dokumen ini untuk tim yang melanjutkan proyek. Targetnya ±60% dari standar serah terima tim IT kami: cukup untuk menjalankan, memahami, dan melanjutkan tanpa pemilik lama. Bagian "Yang belum ada" mendaftar 40% sisanya.
 
-Branch: `staging/saudi-explorer` (berbasis `main` @ `46e859b`). Belum di-push.
+Branch: `staging/saudi-explorer` (berbasis `main` @ `46e859b`), di-push ke `origin` (`github.com/VicoAritonang/kora-ai`).
+
+---
+
+## 0. Pembaruan 3 Desember 2026 — melanjutkan di laptop lain
+
+### 0.1 Menyiapkan laptop baru
+
+```sh
+git clone https://github.com/VicoAritonang/kora-ai.git && cd kora-ai
+git checkout staging/saudi-explorer
+# .env TIDAK ada di repo: salin dari laptop lama lewat jalur aman (bukan chat/email)
+docker compose up -d --build redis api worker        # api :8080
+cd web && npm install && npm run dev                  # web :3000
+```
+
+Yang **tidak** ikut di repo (sengaja, lihat `.gitignore`) dan perlu dipindahkan manual bila dibutuhkan:
+
+| Item | Ukuran | Perlu untuk |
+|---|---|---|
+| `.env` (`OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `NEON_DB_URL`, dst.; daftar lengkap di `.env.example`) | kecil | Wajib untuk api/worker |
+| `.media-src/` | ±250 MB | Hanya untuk membangun ulang media Lite (`web/scripts/build-lite-data.mjs`). Hasil build-nya (`web/public/lite`, `media`, `story`) sudah ada di repo |
+| `madinah-nabawi-uhud.zip` | 1,5 GB | Hanya untuk membangun ulang aset Uhud/Nabawi. Hasilnya sudah ada di `web/public/explore/media` |
+| `data/explore/raw/` | — | Hanya untuk `node scripts/explore-osm.mjs --refresh` |
+
+Jebakan:
+- **Port 3000 dipakai dua hal.** `docker compose up` tanpa nama service juga menyalakan container `web` (build produksi, tidak hot-reload) di :3000. Untuk mengembangkan web, jalankan hanya `redis api worker` seperti di atas, atau hentikan container web (`docker compose stop web`). Menjalankan `next dev` di port lain (mis. 3100) memuat halaman, tetapi panggilan API gagal karena CORS hanya mengizinkan `APP_WEB_ORIGIN` (default `http://localhost:3000`).
+- **Prompt AI ter-embed di binary Go**: setelah mengubah `internal/agent/prompts/*.md`, build ulang image api dan worker.
+- **Cache penawaran hotel sandbox** 60 menit. Sebelum menguji ulang planner: `update offers set expires_at=now() where kind='stay' and supplier='sandbox' and expires_at>now();`
+- Go tidak harus terpasang di host. Tes bisa dijalankan lewat Docker: `docker run --rm -v "$PWD:/src" -w /src -e CGO_ENABLED=0 golang:1.27-alpine go test ./...` (Git Bash: awali dengan `MSYS_NO_PATHCONV=1`).
+- `npx eslint` belum jalan: repo masih memakai konfigurasi lama, sedangkan ESLint 9 butuh `eslint.config.*`. Ini masalah lama, bukan regresi.
+
+### 0.2 Yang berubah sejak 24 November
+
+| Area | Ringkasan | Dokumen |
+|---|---|---|
+| **Jelajah dipisah: Full (3D) dan Lite (2D)** | Dua rute terpisah, lihat §0.3 | — |
+| Lite = "Perjalanan" | Reel film/foto layar penuh dari pack Niyvaru yang dibundel (tanpa request profil); peta 2D lama tetap ada di `?v=world` | `docs/explore/PERJALANAN_LITE.md`, `CERITA_2D.md` |
+| Halaman trip `/c/[id]` | Bukan halaman gulir lagi, tapi "film" 5 adegan: Rencana → Penerbangan → Hotel → Hari demi hari → Paket | `docs/explore/HALAMAN_TRIP.md` |
+| Transisi halaman trip | Awan diganti **mashrabiya**: kisi bintang delapan, hitam Kiswa dan kuningan, di tepi layar saat merencanakan; dua daun pintu menutup dengan segel Rihla di tengah saat pindah adegan (`web/src/features/trip/stage/Mashrabiya.tsx`) | `HALAMAN_TRIP.md` |
+| Intent halaman (JEV) | `POST /conversations/{id}/intent` (`internal/intent/`): baris dari bar Rihla dibaca dulu (look/change/ask), dan hanya change/ask yang menjalankan planner gpt-4o-mini | `HALAMAN_TRIP.md` |
+| Brand & desain | Web market Saudi bernama **Niyvaru** (AI tetap Rihla); sistem desain "Marmer, Kiswa, dan kuningan" | `docs/DESIGN.md` |
+| Penjaga planner Umrah | Hotel Makkah >500 m ditolak untuk lansia/kursi roda/minta dekat; paket cadangan juga mematuhi aturan ini | `HALAMAN_TRIP.md` |
+
+Kasus uji tunggal untuk menyetel prompt: Umrah dari Jakarta, 2 dewasa (ibu lansia), 9 malam, Maret 2027, USD 10.000, hotel dekat Haram. Model yang dipakai hanya `gpt-4o-mini` (OpenAI) dan JEV (OpenRouter).
+
+### 0.3 Rute jelajah: Full dan Lite
+
+Sebelumnya satu pengaturan `quality` dipakai untuk dua hal sekaligus: memilih 3D atau 2D, **dan** preset grafis mesin 3D. Akibatnya tombol "Ringan" di dalam 3D melempar ke reel 2D, sehingga 3D ringan tidak pernah bisa dipakai. Sekarang keduanya dipisah:
+
+| Rute | Isi | Kode |
+|---|---|---|
+| `/explore` | Hanya memilih lalu redirect (query ikut). Pilihan tersimpan menang; kunjungan pertama memilih dari chip grafis (GPU diskrit → Full); link dari halaman trip (`sim`, `walk`, `near`) dan `v=world` selalu ke Lite | `features/explore/ExploreGate.tsx`, `features/explore/mode.ts` |
+| `/explore/full` | Peta 3D (three.js, WebGPU/WebGL2). Di dalamnya ada **pilihan grafis Ringan/Penuh** yang hanya mengubah preset 3D (`engine/quality.ts`), plus tombol "Ringan · 2D" ke rute Lite | `app/explore/full/page.tsx` → `features/explore/Explorer.tsx`, `engine/` |
+| `/explore/lite` | Reel Perjalanan (bawaan); `?plan=`/`?tour=` → cerita berpemandu; `?v=world`, `?place=`, `?hotel=` → dunia peta 2D. Tidak pernah memuat three.js | `app/explore/lite/page.tsx` → `features/lite/LiteExplore.tsx`, `features/lite/journey/`, `features/story/`, `features/world/` |
+
+Penyimpanan di browser: `niyvaru.explore.mode` menyimpan pilihan pengalaman (full/lite); `niyvaru.explore.quality` sekarang **hanya** menyimpan preset grafis 3D. Nilai lama `quality=full` dimigrasikan otomatis menjadi mode Full. Label UI juga dipisah: `t.explore.mode.*` untuk 2D/3D, `t.explore.quality.*` untuk grafis 3D. Logika rute diuji di `web/tests/mode.test.ts`.
+
+Kode bersama yang dipakai Lite dari folder explore (sengaja tidak dipindah): `engine/roadnet.ts`, `engine/city.ts` (tipe), `mediaPool.ts`, `mode.ts`.
+
+### 0.4 Status tes (3 Desember 2026)
+
+| Perintah | Hasil |
+|---|---|
+| `cd web && npx tsc --noEmit` | ✅ bersih |
+| `cd web && npx vitest run` | ✅ 14 file, 90 tes |
+| `go vet ./...` dan `go test ./...` (lewat Docker) | ✅ 22 paket ok, tanpa FAIL |
+| Rute `/explore`, `/explore/full`, `/explore/lite` di `next dev` | ✅ terkompilasi dan merespons 200 |
+
+**Belum diverifikasi manusia di browser:** animasi mashrabiya di `/c/[id]` (yang dicek baru render statisnya), redirect `/explore` → `/explore/full|lite`, dan performa 3D ringan yang sekarang bisa dipakai. Container `web` Docker lama masih berisi build sebelum perubahan ini, jadi build ulang dengan `docker compose up -d --build web`.
+
+### 0.5 Langkah berikutnya yang disarankan
+
+1. Cek visual di browser: `/c/<id>` (bingkai mashrabiya, pintu menutup/membuka antaradegan), `/explore` dari PC ber-GPU dan laptop biasa, dan tombol pindah mode di kedua arah.
+2. Ukur fps 3D ringan (`/explore/full`, pilihan grafis Ringan) di laptop tanpa GPU diskrit.
+3. Perbaiki konfigurasi ESLint (migrasi ke `eslint.config.mjs`).
+4. Lanjutkan backlog §7 (prioritas 1: ETG live dan booking).
 
 ---
 

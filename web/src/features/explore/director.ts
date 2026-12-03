@@ -5,6 +5,7 @@
 import { api, ApiError, exploreTurn, type ExploreAction, type ExploreCommand, type ExploreProfile } from "@/lib/api/client";
 import type { World } from "./engine/World";
 import type { TimeOfDay } from "./engine/sky";
+import { resolvePlan, type Plan } from "./dayplan";
 import { useExplore, type CityId } from "./store";
 import { speak, stopSpeaking } from "./voice";
 
@@ -20,7 +21,7 @@ export class Director {
     private readonly world: World,
     private readonly profile: ExploreProfile,
     private readonly locale: () => "en" | "id",
-    private readonly texts: { error: string; tourCta: string },
+    private readonly texts: { error: string; tourCta: string; day: { transfer: (from: CityId, to: CityId) => string } },
   ) {}
 
   private get s() {
@@ -31,10 +32,10 @@ export class Director {
   async openCity(id: CityId) {
     if (this.built === id) return;
     this.built = id;
-    this.s.set({ city: id, selected: null, card: null, building: true });
+    this.s.set({ city: id, selected: null, card: null, building: true, stage: null });
     await wait(40);
-    await this.world.setCity(id, this.s.time);
-    this.s.set({ building: false });
+    await this.world.setCity(id, this.s.time, (stage) => this.s.set({ stage }));
+    this.s.set({ building: false, stage: null });
   }
 
   private built: CityId | null = null;
@@ -202,10 +203,13 @@ export class Director {
   /** Selecting something on the map: fly to it and let the companion tell it. */
   select(id: string | null) {
     if (!id) {
-      this.s.set({ selected: null });
+      this.s.set({ selected: null, spotlight: false });
       this.world.select(null);
       return;
     }
+    // A place, hotel or real place opens in the spotlight; a plain building
+    // only has the detail card.
+    this.s.set({ spotlight: !id.startsWith("b:") });
     if (id.startsWith("b:")) {
       // A building without a named place: described on the client.
       this.s.set({ selected: id });
@@ -224,6 +228,123 @@ export class Director {
     this.next?.();
     this.next = null;
     if (this.s.tour) this.s.set({ tour: null });
+    const d = this.s.day;
+    if (d?.playing) this.s.set({ day: { ...d, playing: false } });
+  }
+
+  // ------------------------------------------------------ day by day --
+
+  /** Opens a trip day by day (from a journey or a planner itinerary). */
+  async openPlan(plan: Plan, index = 0) {
+    const routes = resolvePlan(plan, this.profile.places, this.profile.pois ?? []);
+    this.s.set({ day: { plan, routes, index: 0, stop: -1, playing: false }, card: null, suggestions: [], handoff: null });
+    await this.showDay(Math.min(Math.max(0, index), plan.days.length - 1));
+  }
+
+  closePlan() {
+    this.stopTour();
+    this.world.clearOverlays();
+    this.world.select(null);
+    this.s.set({ day: null, selected: null });
+  }
+
+  /** Shows one day: the move between cities if there is one, then its stops
+   * numbered on the map, joined along the streets; then plays them. */
+  async showDay(i: number, play = true) {
+    const d0 = this.s.day;
+    if (!d0 || i < 0 || i >= d0.plan.days.length) return;
+    this.stopTour();
+    const token = ++this.tourToken;
+    const live = () => token === this.tourToken;
+    const day = d0.plan.days[i]!;
+    const route = d0.routes[i]!;
+    this.s.set({ day: { ...d0, index: i, stop: -1, playing: play }, selected: null, card: null, handoff: null });
+    this.world.clearOverlays();
+    this.world.select(null);
+    if (route.transfer) {
+      // The day starts on the Haramain line, seen over the whole Hijaz.
+      await this.ensureCity("HJZ");
+      if (!live()) return;
+      const rail = this.profile.paths.find((p) => p.id === "haramain");
+      const say = this.texts.day.transfer(route.transfer.from, route.transfer.to);
+      this.s.set({ speech: say });
+      void this.voice(say);
+      if (rail) {
+        const pts = route.transfer.to === "MAK" ? rail.points : [...rail.points].reverse();
+        await this.world.showRoute({ points: pts, mode: "train", curated: rail.id });
+      }
+      if (!live()) return;
+      await this.hold(2500, token);
+      if (!live()) return;
+    }
+    await this.ensureCity(route.city);
+    if (!live()) return;
+    this.world.clearOverlays();
+    if (day.time) this.setTime(day.time);
+    const intro = [day.title, day.body].filter(Boolean).join(" — ");
+    this.s.set({ speech: intro || day.label });
+    void this.voice(intro);
+    const pts = this.world.showStops(
+      route.stops.map((s, k) => ({ id: s.id, n: k + 1 })),
+      (id) => void this.playFrom(route.stops.findIndex((s) => s.id === id), false),
+    );
+    await this.world.frameAll(pts);
+    if (!live()) return;
+    if (play) await this.playStops(0, token, true);
+  }
+
+  /** Jumps to one stop of the current day (and plays on from there). */
+  async playFrom(k: number, play = true) {
+    const d = this.s.day;
+    if (!d || k < 0) return;
+    this.stopTour();
+    const token = ++this.tourToken;
+    this.s.set({ day: { ...d, playing: play } });
+    await this.playStops(k, token, play);
+  }
+
+  private async playStops(from: number, token: number, onward: boolean) {
+    const live = () => token === this.tourToken;
+    const d = this.s.day;
+    if (!d) return;
+    const route = d.routes[d.index]!;
+    const loc = this.locale();
+    const last = onward ? route.stops.length : from + 1;
+    for (let k = from; k < last; k++) {
+      if (!live()) return;
+      const st = route.stops[k]!;
+      const cur = this.s.day;
+      if (!cur) return;
+      this.s.set({ day: { ...cur, stop: k }, selected: st.id });
+      this.world.focusStop(st.id);
+      this.world.select(st.id);
+      const place = this.profile.places.find((p) => p.id === st.id);
+      const name = place ? (loc === "id" ? place.name.id : place.name.en) : (this.profile.pois.find((p) => p.id === st.id)?.name.en ?? "");
+      const about = place ? (loc === "id" ? place.summary.id : place.summary.en) : "";
+      const text = `${k + 1}. ${name} — ${st.act}.${about ? ` ${about}` : ""}`;
+      this.s.set({ speech: text });
+      const spoken = this.voice(text);
+      await this.world.flyTo(st.id, "close");
+      if (!live()) return;
+      const pathId = route.paths[st.id];
+      const path = pathId ? this.profile.paths.find((p) => p.id === pathId) : undefined;
+      if (path) await this.world.showRoute({ points: path.points, mode: path.mode, curated: path.id });
+      if (!live()) return;
+      if (onward) await Promise.race([Promise.all([wait(3800), spoken]), new Promise<void>((r) => (this.next = r))]);
+      this.next = null;
+    }
+    if (!live()) return;
+    const end = this.s.day;
+    if (end && onward) {
+      this.s.set({ day: { ...end, playing: false } });
+      this.world.focusStop(null);
+    }
+  }
+
+  private hold(ms: number, token: number) {
+    return Promise.race([wait(ms), new Promise<void>((r) => (this.next = r))]).then(() => {
+      if (token === this.tourToken) this.next = null;
+    });
   }
 
   nextStep() {

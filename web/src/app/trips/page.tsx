@@ -8,8 +8,9 @@ import { date, money } from "@/lib/format";
 import { sceneFor } from "@/lib/journeys";
 import { scenes } from "@/lib/market";
 import { useT } from "@/i18n";
-import { Kicker, Reveal, Spinner } from "@/components/ui";
-import { Scene } from "@/components/scene/Scene";
+import { Arrow, Spinner } from "@/components/ui";
+import { Backdrop } from "@/components/scene/Backdrop";
+import { PageHero } from "@/components/scene/PageHero";
 import { Orb } from "@/features/orb/Orb";
 import { useOrb } from "@/features/orb/store";
 import { useTimedNudge } from "@/features/orb/useNudge";
@@ -34,36 +35,34 @@ export default function TripsPage() {
 
   return (
     <>
-      <section className="relative h-[46vh] min-h-[360px] overflow-hidden bg-night text-white">
-        <Scene variant={scenes.trips} time="night" />
-        <div className="absolute inset-0 bg-gradient-to-b from-night/30 to-paper" />
-        <div className="relative mx-auto flex h-full max-w-7xl flex-col justify-center px-4 pt-16 md:px-8">
-          <Reveal>
-            <Kicker light>{t.trips.kicker}</Kicker>
-            <h1 className="max-w-3xl font-display text-[clamp(2.4rem,6vw,4.8rem)] font-semibold leading-[.95]">{t.trips.title}</h1>
-          </Reveal>
-        </div>
-      </section>
-      <section className="grain min-h-[50vh] bg-paper pb-28">
-        <div className="mx-auto max-w-7xl px-4 md:px-8">
+      <PageHero variant={scenes.trips} time="day" kicker={t.trips.kicker} title={t.trips.title} height="short">
+        {!list.isPending && (
+          <p className="mt-6 font-mono text-[11px] uppercase tracking-[.16em] text-white/50">{t.lux.tripCount(items.length)}</p>
+        )}
+      </PageHero>
+      <section className="grain min-h-[50vh] bg-paper pb-36 pt-16">
+        <div className="mx-auto max-w-[88rem] px-5 md:px-10">
           {list.isPending ? (
             <div className="py-16 text-center">
               <Spinner />
             </div>
           ) : (
-            <div className="-mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
               <motion.button
-                initial={{ opacity: 0, y: 20 }}
+                initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 onClick={() => create.mutate()}
                 disabled={create.isPending}
-                className="group flex min-h-[260px] flex-col items-center justify-center gap-4 rounded-[28px] border-2 border-dashed border-ink/15 bg-card/60 p-6 text-center transition hover:border-brand hover:bg-card"
+                className="group flex min-h-[320px] flex-col items-start justify-between rounded-[18px] border border-dashed border-ink/20 p-7 text-left transition hover:border-ink/60 hover:bg-card"
               >
-                <motion.span whileHover={{ rotate: 8, scale: 1.08 }}>
-                  <Orb size={64} mode={create.isPending ? "thinking" : "idle"} />
-                </motion.span>
-                <span className="font-display text-2xl font-semibold">{t.trips.new}</span>
-                {items.length === 0 && <span className="max-w-xs text-sm text-muted">{t.trips.empty}</span>}
+                <Orb size={52} mode={create.isPending ? "thinking" : "idle"} />
+                <span>
+                  <span className="block font-display text-[32px] leading-none tracking-[-0.025em]">{t.trips.new}</span>
+                  <span className="mt-3 block max-w-xs text-[14px] leading-relaxed text-muted">{items.length === 0 ? t.trips.empty : t.lux.newTripBody}</span>
+                  <span className="mt-5 inline-flex items-center gap-2 text-[13.5px] font-medium">
+                    <span className="link-line">{t.lux.begin}</span> <Arrow />
+                  </span>
+                </span>
               </motion.button>
               <AnimatePresence>
                 {items.map((c, i) => (
@@ -81,31 +80,29 @@ export default function TripsPage() {
 function TripCard({ c, i, detail, onDelete }: { c: ConversationSummary; i: number; detail?: Awaited<ReturnType<typeof api.conversation>>; onDelete: () => void }) {
   const t = useT();
   const s = detail?.trip_state;
+  const meta = [s?.origin?.label, s?.nights ? `${s.nights} ${t.canvas.nights}` : null, s?.budget ? money(s.budget) : null].filter(Boolean) as string[];
   return (
-    <motion.article layout initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ delay: Math.min(i, 8) * 0.05 }} className="group relative overflow-hidden rounded-[28px] border border-line bg-card shadow-[0_20px_40px_-30px_rgba(40,25,10,.5)]">
+    <motion.article layout initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ delay: Math.min(i, 8) * 0.05, duration: 0.7, ease: [0.22, 1, 0.36, 1] }} className="group relative">
       <Link href={`/c/${c.id}`} className="block">
-        <div className="relative h-36 overflow-hidden bg-night">
-          <div className="absolute inset-0 transition duration-700 group-hover:scale-105">
-            <Scene variant={sceneFor(s?.destination?.code)} time="dusk" parallax={false} compact />
+        <div className="relative aspect-[16/10] overflow-hidden rounded-[18px] bg-night">
+          <div className="absolute inset-0 transition duration-[1.4s] ease-[cubic-bezier(.22,1,.36,1)] group-hover:scale-[1.05]">
+            <Backdrop variant={sceneFor(s?.destination?.code)} time="dusk" grade="soft" compact />
           </div>
-          <p className="absolute bottom-3 left-5 font-display text-3xl font-semibold text-white drop-shadow">{s?.destination?.label ?? t.stage.newTrip}</p>
+          <div className="absolute inset-0 bg-gradient-to-t from-night/75 via-transparent to-transparent" />
+          <p className="absolute bottom-4 left-5 right-5 font-display text-[30px] leading-none tracking-[-0.025em] text-white">{s?.destination?.label ?? t.stage.newTrip}</p>
         </div>
-        <div className="p-5">
-          <h3 className="line-clamp-1 font-semibold">{c.title ?? t.untitled}</h3>
-          <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
-            {s?.origin && <span className="rounded-full bg-paper-deep px-2.5 py-1">{s.origin.label}</span>}
-            {s?.nights && <span className="rounded-full bg-paper-deep px-2.5 py-1">{s.nights} {t.canvas.nights}</span>}
-            {s?.budget && <span className="rounded-full bg-paper-deep px-2.5 py-1">{money(s.budget)}</span>}
-          </div>
-          <div className="mt-4 flex items-center justify-between text-xs text-muted">
-            <span>
-              {t.trips.updated} {date(c.last_message_at ?? c.created_at)}
-            </span>
-            <span className="font-semibold text-brand transition group-hover:translate-x-1">{t.trips.open} →</span>
-          </div>
+        <div className="pt-5">
+          <p className="font-mono text-[10.5px] uppercase tracking-[.14em] text-brass">
+            {t.trips.updated} {date(c.last_message_at ?? c.created_at)}
+          </p>
+          <h3 className="mt-2 line-clamp-1 text-[16px] font-medium">{c.title ?? t.untitled}</h3>
+          {meta.length > 0 && <p className="mt-1.5 text-[13.5px] text-muted">{meta.join(" · ")}</p>}
+          <span className="mt-4 inline-flex items-center gap-2 text-[13.5px] font-medium">
+            <span className="link-line">{t.trips.open}</span> <Arrow />
+          </span>
         </div>
       </Link>
-      <button onClick={onDelete} className="glass-dark absolute right-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-semibold text-white opacity-0 transition hover:bg-bad group-hover:opacity-100 focus:opacity-100">
+      <button onClick={onDelete} className="glass-dark absolute right-3 top-3 rounded-full border border-white/15 px-3 py-1 text-[11.5px] font-medium text-white opacity-0 transition hover:border-bad hover:bg-bad group-hover:opacity-100 focus:opacity-100">
         {t.trips.delete}
       </button>
     </motion.article>

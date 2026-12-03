@@ -102,7 +102,7 @@ func (t *SearchStays) Execute(ctx context.Context, raw json.RawMessage, rc *agen
 	if a.MinRating != nil {
 		minRating = *a.MinRating
 	}
-	q := ports.StayQuery{City: a.City, Area: a.Area, CheckIn: in, CheckOut: out, Guests: req.Pax, MinRating: minRating, Limit: 40}
+	q := ports.StayQuery{City: a.City, Area: a.Area, CheckIn: in, CheckOut: out, Guests: req.Pax, MinRating: minRating, Limit: 60}
 	key := searchKey("stay", t.d.Stays.Name(), a.City, a.Area, in, out, req.Pax.Adults, req.Pax.Children, minRating)
 	now := rc.Now()
 

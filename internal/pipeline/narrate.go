@@ -87,7 +87,13 @@ func (r *Runner) narrationMaterials(st *runState) string {
 	for _, p := range st.packages {
 		b.WriteString(verifier.PackageFacts(p) + "\n")
 	}
-	b.WriteString("</packages>\n\n<assumptions>\n")
+	b.WriteString("</packages>\n\n")
+	// The tier the page highlights (the planner's choice when it presented
+	// one, else the builder's rule), so the letter recommends the same one.
+	if len(st.packages) > 0 {
+		b.WriteString("<recommended_tier>" + recommend(st.packages, presentedTier(st)) + "</recommended_tier>\n\n")
+	}
+	b.WriteString("<assumptions>\n")
 	for _, a := range st.req.Assumptions {
 		fmt.Fprintf(&b, "- %s: %v — %s\n", a.Slot, a.Value, a.Reason)
 	}

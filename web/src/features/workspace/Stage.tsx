@@ -1,7 +1,7 @@
 "use client";
 // The trip stage: a conversation's live plan told as chapters. Chapters appear
-// as Kora reaches them (state.patch), Kora's focus actions (ui.action) scroll
-// the page to a chapter, spotlight it and send a "comet" from the orb, and
+// as Rihla reaches them (state.patch), Rihla's focus actions (ui.action) scroll
+// the page to a chapter, spotlight it and send a "comet" from the seal, and
 // highlight actions make a package glow. Buttons send structured actions back.
 import { AnimatePresence, animate, motion, useMotionValue } from "motion/react";
 import Link from "next/link";
@@ -12,13 +12,15 @@ import { sceneFor } from "@/lib/journeys";
 import { isSaudi, scenes } from "@/lib/market";
 import { useWorkspace, type View } from "@/lib/workspace/store";
 import { useT } from "@/i18n";
-import { Badge, Button, Switch } from "@/components/ui";
-import { Scene, type SceneTime } from "@/components/scene/Scene";
+import { Arrow, Badge, Button, Switch, buttonClass } from "@/components/ui";
+import { Backdrop } from "@/components/scene/Backdrop";
+import type { SceneTime } from "@/components/scene/Scene";
 import { Orb } from "@/features/orb/Orb";
 import { PackageSheet } from "@/features/packages/PackageCards";
 import { FlightTicket, StayTicket, TicketSkeleton } from "@/features/tickets/Tickets";
 import { useConversation } from "./ConversationContext";
 import { JourneyLine } from "./JourneyLine";
+import { dayPlanHref, type Plan } from "@/features/explore/dayplan";
 
 const feasTone = { fits: "ok", tight: "est", over_budget: "bad", unbounded: "neutral" } as const;
 const ORDER: View[] = ["brief", "destinations", "flights", "stays", "itinerary", "packages"];
@@ -55,7 +57,7 @@ export function Stage() {
     return () => clearTimeout(h);
   }, [nav, view]);
 
-  // Kora's focus: scroll, spotlight, and fly a comet from the orb.
+  // Rihla's focus: scroll, spotlight, and fly a comet from the seal.
   useEffect(() => {
     if (pulse === 0 || !live || !follow) return;
     const v = useWorkspace.getState().view;
@@ -92,10 +94,10 @@ export function Stage() {
   const running = live && status === "running";
 
   return (
-    <div className="pb-32">
+    <div className="grain min-h-screen bg-paper pb-36">
       <TripHero w={ws} running={running} />
       <ChapterBar chapters={chapters} active={visible} w={ws} />
-      <div className="mx-auto max-w-5xl space-y-6 px-4 pt-8 md:px-8">
+      <div className="mx-auto max-w-[72rem] space-y-6 px-4 pt-10 md:px-10">
         <AnimatePresence initial={false}>
           {chapters.map((id) => (
             <Chapter key={id} id={id} n={chapters.indexOf(id) + 1} spot={spot?.view === id ? spot : null}>
@@ -103,13 +105,13 @@ export function Stage() {
               {id === "destinations" && <DestinationCards destinations={ws.destinations} />}
               {id === "flights" && <FlightsPanel w={ws} />}
               {id === "stays" && <StaysPanel w={ws} />}
-              {id === "itinerary" && <ItineraryPanel days={ws.itinerary} />}
+              {id === "itinerary" && <ItineraryPanel days={ws.itinerary} title={ws.trip.destination?.label} />}
               {id === "packages" && <PackagesPanel w={ws} />}
             </Chapter>
           ))}
         </AnimatePresence>
         {ws.suggestions.length > 0 && <NextSteps items={ws.suggestions} />}
-        <p className="px-2 pt-4 text-center text-xs text-muted">{t.disclaimer}</p>
+        <p className="mx-auto max-w-2xl px-2 pt-6 text-center text-[12px] leading-relaxed text-muted">{t.disclaimer}</p>
       </div>
       <AnimatePresence>
         {comet && (
@@ -127,7 +129,7 @@ export function Stage() {
             transition={{ duration: 0.95, ease: [0.65, 0, 0.35, 1] }}
             onAnimationComplete={() => setComet(null)}
           >
-            <span className="block h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-br from-gold via-brand to-sakura shadow-[0_0_24px_10px_rgba(255,170,80,.55)]" />
+            <span className="block h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-gold shadow-[0_0_24px_8px_rgba(207,178,127,.6)]" />
           </motion.div>
         )}
       </AnimatePresence>
@@ -149,7 +151,7 @@ function TripHero({ w, running }: { w: Workspace; running: boolean }) {
   const { follow, setFollow } = useWorkspace();
   const s = w.trip;
   const variant = sceneFor(s.destination?.code);
-  // Kora's progress drives the sky: dawn while it listens, day while it
+  // Rihla's progress drives the light: dawn while it listens, day while it
   // searches, dusk while it plans, night when the plan is ready.
   const sky = useMotionValue(timeVal[phaseTime(w.phase?.current ?? "idle", running)]);
   useEffect(() => {
@@ -157,20 +159,26 @@ function TripHero({ w, running }: { w: Workspace; running: boolean }) {
     return () => c.stop();
   }, [w.phase?.current, running, sky]);
   const planner = w.effort?.planner ?? w.effort?.narrator;
+  const facts = [
+    s.origin ? `${s.origin.label} → ${s.destination?.label ?? "…"}` : null,
+    s.budget ? money(s.budget) : null,
+    s.nights ? `${s.nights} ${t.canvas.nights}` : null,
+    (s.pax.adults || s.pax.children) > 0 ? `${s.pax.adults || 1} ${t.adults.toLowerCase()}${s.pax.children ? ` · ${s.pax.children} ${t.children.toLowerCase()}` : ""}` : null,
+  ].filter(Boolean) as string[];
   return (
-    <section className="relative h-[62vh] min-h-[440px] overflow-hidden bg-night text-white">
+    <section className="relative min-h-[68vh] overflow-hidden bg-night text-white">
       <AnimatePresence initial={false}>
         <motion.div key={variant} className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 1.4 }}>
-          <Scene variant={variant} progress={sky} petals={!running} />
+          <Backdrop variant={variant} progress={sky} drift />
         </motion.div>
       </AnimatePresence>
-      <div className="absolute inset-0 bg-gradient-to-b from-night/30 via-transparent to-night/80" />
-      <div className="relative mx-auto flex h-full max-w-5xl flex-col justify-end px-4 pb-6 pt-20 md:px-8">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold uppercase tracking-[.22em] text-white/70">{t.stage.plannerKicker}</span>
+      <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(15,14,11,.75)_0%,rgba(15,14,11,.3)_60%,rgba(15,14,11,.15)_100%)]" />
+      <div className="relative mx-auto flex min-h-[68vh] max-w-[72rem] flex-col justify-end px-4 pb-8 pt-28 md:px-10">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="eyebrow text-gold">{t.stage.plannerKicker}</span>
           {planner && (
-            <span className="glass-dark inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] text-white/85" title={planner.reason}>
-              <span className={`h-1.5 w-1.5 rounded-full ${running ? "animate-pulse bg-gold" : "bg-white/50"}`} />
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[.12em] text-white/70" title={planner.reason}>
+              <span className={`h-1.5 w-1.5 rounded-full ${running ? "animate-pulse bg-gold" : "bg-white/40"}`} />
               {t.canvas.thinking}: {t.canvas.effort[planner.effort] ?? planner.effort}
               {planner.mode === "escalated" && <span className="text-gold">· {t.canvas.escalated}</span>}
             </span>
@@ -179,41 +187,33 @@ function TripHero({ w, running }: { w: Workspace; running: boolean }) {
         <AnimatePresence mode="wait">
           <motion.h1
             key={s.destination?.label ?? "new"}
-            className="mt-2 font-display text-[clamp(2.6rem,7vw,5.5rem)] font-semibold leading-[.95]"
-            initial={{ opacity: 0, y: 30, filter: "blur(8px)" }}
+            className="mt-4 font-display text-[clamp(3rem,7.5vw,6.5rem)] leading-[.95] tracking-[-0.035em]"
+            initial={{ opacity: 0, y: 24, filter: "blur(6px)" }}
             animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+            exit={{ opacity: 0, y: -16 }}
+            transition={{ duration: 1, ease: [0.22, 1, 0.36, 1] }}
           >
             {s.destination?.label ?? t.stage.newTrip}
           </motion.h1>
         </AnimatePresence>
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-          {s.origin && <HeroChip>{`${s.origin.label} → ${s.destination?.label ?? "…"}`}</HeroChip>}
-          {s.budget && <HeroChip>{money(s.budget)}</HeroChip>}
-          {s.nights && <HeroChip>{`${s.nights} ${t.canvas.nights}`}</HeroChip>}
-          {(s.pax.adults || s.pax.children) > 0 && <HeroChip>{`${s.pax.adults || 1} ${t.adults}${s.pax.children ? ` · ${s.pax.children} ${t.children}` : ""}`}</HeroChip>}
+        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+          {facts.map((f, i) => (
+            <motion.span key={f} className="flex items-center gap-4 text-[14.5px] text-white/80" initial={{ opacity: 0, color: "#cfb27f" }} animate={{ opacity: 1, color: "rgba(255,255,255,.8)" }} transition={{ duration: 1.4 }}>
+              {i > 0 && <span className="h-1 w-1 rotate-45 bg-gold/70" aria-hidden />}
+              {f}
+            </motion.span>
+          ))}
           <span className="ml-auto">
-            <span className="glass-dark inline-flex rounded-full px-3 py-1.5 text-white">
-              <Switch checked={follow} onChange={setFollow} title={t.canvas.followHint} label={<span className="flex items-center gap-1.5"><Orb size={16} /> {t.canvas.follow}</span>} />
-            </span>
+            <Switch checked={follow} onChange={setFollow} title={t.canvas.followHint} label={<span className="flex items-center gap-2 text-white/85"><Orb size={18} /> {t.canvas.follow}</span>} />
           </span>
         </div>
         {(running || (w.phase?.history?.length ?? 0) > 0) && (
-          <div className="glass-dark mt-5 rounded-3xl border border-white/10 px-4 pb-3 pt-4 md:px-6">
+          <div className="glass-dark mt-7 rounded-[18px] border border-white/10 px-5 pb-4 pt-5 md:px-7">
             <JourneyLine phase={w.phase?.current ?? "idle"} history={w.phase?.history ?? []} running={running} label={w.phase?.label} />
           </div>
         )}
       </div>
     </section>
-  );
-}
-
-function HeroChip({ children }: { children: ReactNode }) {
-  return (
-    <motion.span key={String(children)} initial={{ opacity: 0, scale: 0.85, backgroundColor: "rgba(233,169,72,.6)" }} animate={{ opacity: 1, scale: 1, backgroundColor: "rgba(255,255,255,.12)" }} transition={{ duration: 1.2 }} className="rounded-full border border-white/15 px-3 py-1 font-semibold backdrop-blur">
-      {children}
-    </motion.span>
   );
 }
 
@@ -223,21 +223,22 @@ function ChapterBar({ chapters, active, w }: { chapters: View[]; active: View; w
   const setView = useWorkspace((s) => s.setView);
   const count: Partial<Record<View, number>> = { flights: w.flights.items.length, stays: w.stays.items.length, itinerary: w.itinerary.length, packages: w.packages.length, destinations: w.destinations.length };
   return (
-    <div className="glass sticky top-16 z-30 border-b border-line/70">
-      <nav className="no-scrollbar mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4 py-2.5 md:px-8" aria-label={t.canvas.title}>
+    <div className="glass sticky top-[68px] z-30 border-b border-line">
+      <nav className="no-scrollbar mx-auto flex max-w-[72rem] gap-7 overflow-x-auto px-4 md:px-10" aria-label={t.canvas.title}>
         {chapters.map((id, i) => (
           <motion.button
             layout
             key={id}
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
             onClick={() => setView(id)}
-            className={`relative flex shrink-0 items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${active === id ? "text-white" : "text-ink-soft hover:bg-ink/5"}`}
+            aria-current={active === id ? "step" : undefined}
+            className={`relative flex shrink-0 items-center gap-2 py-4 text-[13.5px] font-medium transition ${active === id ? "text-ink" : "text-muted hover:text-ink"}`}
           >
-            {active === id && <motion.span layoutId="chapter-pill" className="absolute inset-0 rounded-full bg-ink" transition={{ type: "spring", damping: 30, stiffness: 380 }} />}
-            <span className={`relative font-display text-xs ${active === id ? "text-gold" : "text-muted"}`}>{String(i + 1).padStart(2, "0")}</span>
-            <span className="relative">{t.stage.titles[id]}</span>
-            {!!count[id] && <span className={`relative rounded-full px-1.5 text-[11px] ${active === id ? "bg-white/20" : "bg-ink/[.07]"}`}>{count[id]}</span>}
+            <span className={`font-mono text-[10.5px] ${active === id ? "text-brass" : "text-muted/70"}`}>{String(i + 1).padStart(2, "0")}</span>
+            <span>{t.stage.titles[id]}</span>
+            {!!count[id] && <span className="font-mono text-[10.5px] text-muted">({count[id]})</span>}
+            {active === id && <motion.span layoutId="chapter-rule" className="absolute inset-x-0 bottom-0 h-px bg-ink" transition={{ type: "spring", damping: 30, stiffness: 380 }} />}
           </motion.button>
         ))}
       </nav>
@@ -253,31 +254,32 @@ function Chapter({ id, n, spot, children }: { id: View; n: number; spot: Spot | 
       id={`ch-${id}`}
       layout="position"
       className="relative scroll-mt-36"
-      initial={{ opacity: 0, y: 50, filter: "blur(6px)" }}
+      initial={{ opacity: 0, y: 40, filter: "blur(4px)" }}
       animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
       exit={{ opacity: 0, y: 20 }}
-      transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
     >
-      <div className={`relative rounded-[32px] border bg-card p-5 transition-colors duration-700 md:p-8 ${spot ? "border-brand/50" : "border-line"} shadow-[0_24px_50px_-36px_rgba(40,25,10,.5)]`}>
-        {spot && <span key={spot.key} className="pointer-events-none absolute inset-0 rounded-[32px]" style={{ animation: "spotlight 1.4s ease-out 2" }} />}
-        <header id={`ch-head-${id}`} className="mb-6 flex flex-wrap items-start gap-4">
-          <span className="font-display text-5xl font-semibold leading-none text-brand/20 md:text-6xl">{String(n).padStart(2, "0")}</span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-bold uppercase tracking-[.22em] text-brand">{t.stage.chapter(n)}</p>
-            <h2 className="font-display text-3xl font-semibold leading-tight md:text-4xl">{t.stage.titles[id]}</h2>
-            <p className="mt-1 text-sm text-muted">{t.stage.subtitles[id]}</p>
+      <div className={`relative rounded-[22px] border bg-card p-6 transition-colors duration-700 md:p-10 ${spot ? "border-gold" : "border-line"} shadow-[0_30px_60px_-50px_rgba(22,20,15,.5)]`}>
+        {spot && <span key={spot.key} className="pointer-events-none absolute inset-0 rounded-[22px]" style={{ animation: "spotlight 1.4s ease-out 2" }} />}
+        <header id={`ch-head-${id}`} className="mb-8 flex flex-wrap items-start justify-between gap-4 border-b border-line pb-6">
+          <div className="min-w-0">
+            <p className="font-mono text-[10.5px] uppercase tracking-[.18em] text-brass">
+              {t.stage.chapter(n)}
+            </p>
+            <h2 className="mt-3 font-display text-[clamp(1.9rem,3.2vw,2.7rem)] leading-[1.05] tracking-[-0.025em]">{t.stage.titles[id]}</h2>
+            <p className="mt-2 text-[14.5px] text-muted">{t.stage.subtitles[id]}</p>
           </div>
           <AnimatePresence>
             {spot && (
               <motion.div
                 key={spot.key}
-                className="flex items-center gap-2 rounded-full bg-night py-1 pl-1 pr-3.5 text-xs font-semibold text-white shadow-lg"
-                initial={{ opacity: 0, x: 30, scale: 0.8 }}
+                className="flex items-center gap-2.5 rounded-full bg-night py-1 pl-1 pr-4 text-[12px] font-medium text-white shadow-lg"
+                initial={{ opacity: 0, x: 24, scale: 0.9 }}
                 animate={{ opacity: 1, x: 0, scale: 1 }}
-                exit={{ opacity: 0, x: 20 }}
-                transition={{ type: "spring", damping: 18 }}
+                exit={{ opacity: 0, x: 16 }}
+                transition={{ type: "spring", damping: 20 }}
               >
-                <Orb size={22} mode="acting" />
+                <Orb size={24} mode="acting" />
                 {spot.reason ?? t.stage.openChapter(t.stage.titles[id] ?? id)}
               </motion.div>
             )}
@@ -294,7 +296,10 @@ function Waiting({ searching }: { searching: boolean }) {
   return searching ? (
     <TicketSkeleton rows={2} />
   ) : (
-    <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted">{t.stage.waiting}</p>
+    <p className="flex items-center gap-3 rounded-[14px] border border-dashed border-ink/15 px-5 py-6 text-[14px] text-muted">
+      <Orb size={20} />
+      {t.stage.waiting}
+    </p>
   );
 }
 
@@ -313,8 +318,8 @@ function BriefPanel({ w }: { w: Workspace }) {
         : null;
   const pax = s.pax.adults || s.pax.children ? `${s.pax.adults || 1} ${t.adults.toLowerCase()}${s.pax.children ? `, ${s.pax.children} ${t.children.toLowerCase()}` : ""}` : null;
   return (
-    <div className="space-y-6">
-      <p className="font-display text-2xl leading-[1.5] text-ink-soft md:text-[28px]">
+    <div className="space-y-8">
+      <p className="font-display text-[clamp(1.6rem,2.6vw,2.25rem)] leading-[1.45] tracking-[-0.015em] text-ink-soft">
         {t.stage.story.from} <Token v={s.origin?.label} a={assumed("origin")} /> {t.stage.story.to} <Token v={s.destination?.label} a={assumed("destination")} />,{" "}
         <Token v={s.nights ? `${s.nights} ${t.stage.story.nights}` : null} a={assumed("nights")} />
         {when && (
@@ -325,10 +330,18 @@ function BriefPanel({ w }: { w: Workspace }) {
         )}
         , {t.stage.story.for} <Token v={pax} a={assumed("pax")} />, {t.stage.story.with} <Token v={s.budget ? money(s.budget) : null} a={assumed("budget")} />.
       </p>
+      <p className="flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-[10.5px] uppercase tracking-[.12em] text-muted">
+        <span className="flex items-center gap-2">
+          <span className="h-px w-5 bg-brass" /> {t.lux.legendKnown}
+        </span>
+        <span className="flex items-center gap-2">
+          <span className="w-5 border-t border-dashed border-brass" /> {t.lux.legendAssumed}
+        </span>
+      </p>
       <NightsStepper nights={s.nights ?? null} />
       {s.special_requests.length > 0 && (
         <div>
-          <p className="mb-2 text-[11px] font-bold uppercase tracking-[.2em] text-muted">{t.canvas.trip.special}</p>
+          <p className="eyebrow mb-3 text-muted">{t.canvas.trip.special}</p>
           <div className="flex flex-wrap gap-1.5">
             {s.special_requests.map((r) => (
               <Badge key={r.kind + r.text} tone="brand">
@@ -340,10 +353,11 @@ function BriefPanel({ w }: { w: Workspace }) {
       )}
       {s.assumptions.length > 0 && (
         <div>
-          <p className="mb-2 text-[11px] font-bold uppercase tracking-[.2em] text-muted">{t.assumptions}</p>
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <p className="eyebrow mb-3 text-muted">{t.assumptions}</p>
+          <ul className="divide-y divide-line border-y border-line">
             {s.assumptions.map((a, i) => (
-              <motion.li key={a.slot} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06 }} className="rounded-2xl border border-dashed border-gold/60 bg-est-soft/50 px-4 py-3 text-sm">
+              <motion.li key={a.slot} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06 }} className="flex gap-3 py-3.5 text-[14.5px] leading-relaxed text-ink-soft">
+                <span className="mt-2 h-1.5 w-1.5 shrink-0 rotate-45 border border-brass" aria-hidden />
                 {a.reason}
               </motion.li>
             ))}
@@ -351,7 +365,7 @@ function BriefPanel({ w }: { w: Workspace }) {
         </div>
       )}
       {w.notices.map((n) => (
-        <p key={n} className="rounded-2xl bg-est-soft px-4 py-3 text-sm text-est">
+        <p key={n} className="rounded-[12px] border border-est/20 bg-est-soft px-4 py-3 text-[14px] text-est">
           {n}
         </p>
       ))}
@@ -359,17 +373,17 @@ function BriefPanel({ w }: { w: Workspace }) {
   );
 }
 
-/** One value in the trip sentence; flashes when Kora changes it. */
+/** One value in the trip sentence; flashes brass when Rihla changes it. */
 function Token({ v, a }: { v: string | null | undefined; a: boolean }) {
   const t = useT();
   return (
     <motion.span
       key={v ?? "_"}
-      initial={{ backgroundColor: "rgba(233,169,72,.45)" }}
-      animate={{ backgroundColor: "rgba(233,169,72,0)" }}
-      transition={{ duration: 1.6 }}
+      initial={{ backgroundColor: "rgba(207,178,127,.4)" }}
+      animate={{ backgroundColor: "rgba(207,178,127,0)" }}
+      transition={{ duration: 1.8 }}
       title={a ? t.stage.assumed : undefined}
-      className={`rounded-md px-1 font-semibold text-ink ${a ? "underline decoration-gold decoration-dashed decoration-2 underline-offset-[6px]" : v ? "underline decoration-brand/40 decoration-2 underline-offset-[6px]" : "text-muted"}`}
+      className={`rounded-[4px] px-0.5 italic ${v ? "text-ink" : "text-muted"} ${a ? "underline decoration-brass decoration-dashed decoration-1 underline-offset-[7px]" : v ? "underline decoration-brass decoration-1 underline-offset-[7px]" : ""}`}
     >
       {v ?? t.stage.story.unknown}
     </motion.span>
@@ -382,19 +396,20 @@ function NightsStepper({ nights }: { nights: number | null }) {
   const [n, setN] = useState(nights ?? 5);
   useEffect(() => setN(nights ?? 5), [nights]);
   if (nights === null) return null;
+  const btn = "grid h-9 w-9 place-items-center rounded-full border border-ink/15 text-lg transition hover:border-ink disabled:opacity-40";
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-paper px-4 py-3">
-      <span className="text-sm font-semibold text-muted">{t.canvas.trip.nights}</span>
-      <div className="flex items-center gap-1">
-        <button className="grid h-9 w-9 place-items-center rounded-full border border-line bg-card text-lg disabled:opacity-40" aria-label="-" onClick={() => setN((x) => Math.max(1, x - 1))} disabled={busy}>
+    <div className="flex flex-wrap items-center gap-4 border-y border-line py-4">
+      <span className="eyebrow text-muted">{t.canvas.trip.nights}</span>
+      <div className="flex items-center gap-2">
+        <button className={btn} aria-label="-" onClick={() => setN((x) => Math.max(1, x - 1))} disabled={busy}>
           −
         </button>
         <AnimatePresence mode="popLayout">
-          <motion.span key={n} className="w-32 whitespace-nowrap text-center font-display text-2xl font-semibold tabular-nums" initial={{ y: -12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 12, opacity: 0 }}>
+          <motion.span key={n} className="w-28 whitespace-nowrap text-center font-display text-[24px] tnum" initial={{ y: -10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 10, opacity: 0 }}>
             {n} {t.canvas.nights}
           </motion.span>
         </AnimatePresence>
-        <button className="grid h-9 w-9 place-items-center rounded-full border border-line bg-card text-lg disabled:opacity-40" aria-label="+" onClick={() => setN((x) => Math.min(30, x + 1))} disabled={busy}>
+        <button className={btn} aria-label="+" onClick={() => setN((x) => Math.min(30, x + 1))} disabled={busy}>
           +
         </button>
       </div>
@@ -402,7 +417,7 @@ function NightsStepper({ nights }: { nights: number | null }) {
         {n !== nights && (
           <motion.div className="ml-auto" initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}>
             <Button disabled={busy} onClick={() => sendAction({ type: "set_slot", payload: { nights: n }, label: t.stage.setNights(n) })}>
-              {t.rebuild}
+              {t.rebuild} <Arrow />
             </Button>
           </motion.div>
         )}
@@ -418,25 +433,27 @@ function DestinationCards({ destinations }: { destinations: DestinationEstimate[
   const t = useT();
   const { sendAction, busy } = useConversation();
   return (
-    <div className="grid gap-4 md:grid-cols-3">
+    <div className="grid gap-5 md:grid-cols-3">
       {destinations.map((d, i) => (
-        <motion.article key={d.code} initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.1 }} className="overflow-hidden rounded-3xl border border-line bg-paper">
-          <div className="relative h-28 overflow-hidden bg-night">
-            <Scene variant={sceneFor(d.code)} time="dusk" parallax={false} compact />
-            <p className="absolute bottom-3 left-4 font-display text-2xl font-semibold text-white drop-shadow">{d.label}</p>
-            <span className="glass-dark absolute right-3 top-3 rounded-full px-2 py-0.5 text-[10px] font-bold text-white">{d.nights} {t.canvas.nights}</span>
+        <motion.article key={d.code} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.1, duration: 0.8, ease: [0.22, 1, 0.36, 1] }} className="flex flex-col overflow-hidden rounded-[18px] border border-line bg-paper">
+          <div className="relative h-36 overflow-hidden bg-night">
+            <Backdrop variant={sceneFor(d.code)} time="dusk" grade="soft" compact />
+            <p className="absolute bottom-3 left-4 font-display text-[26px] leading-none text-white">{d.label}</p>
+            <span className="absolute right-3 top-3 rounded-full border border-white/25 bg-night/40 px-2 py-0.5 font-mono text-[10px] text-white backdrop-blur">
+              {d.nights} {t.canvas.nights}
+            </span>
           </div>
-          <ul className="divide-y divide-line px-4">
+          <ul className="divide-y divide-line px-5">
             {tiers.map((x) => {
               const v = d.total_idr[x];
               const fits = d.fits?.[x];
               return (
-                <li key={x} className="flex items-center justify-between py-2.5 text-sm">
-                  <span className="font-semibold">{t.tiers[x]}</span>
-                  <span className={`flex items-center gap-2 tabular-nums ${fits === false ? "text-muted line-through" : ""}`}>
+                <li key={x} className="flex items-center justify-between py-3 text-[14px]">
+                  <span>{t.tiers[x]}</span>
+                  <span className={`flex items-center gap-2 tnum ${fits === false ? "text-muted line-through" : ""}`}>
                     {v !== undefined ? rupiah(v) : "—"}
                     {fits !== undefined && (
-                      <span className={`grid h-5 w-5 place-items-center rounded-full text-[10px] ${fits ? "bg-live text-white" : "bg-ink/10 text-muted"}`} title={fits ? t.stage.destinationsFits : t.stage.destinationsNot}>
+                      <span className={`grid h-4 w-4 place-items-center rounded-full text-[9px] ${fits ? "bg-live text-white" : "border border-ink/20 text-muted"}`} title={fits ? t.stage.destinationsFits : t.stage.destinationsNot}>
                         {fits ? "✓" : "×"}
                       </span>
                     )}
@@ -445,14 +462,14 @@ function DestinationCards({ destinations }: { destinations: DestinationEstimate[
               );
             })}
           </ul>
-          <div className="px-4 pb-4 pt-1">
-            <button disabled={busy} onClick={() => sendAction({ type: "set_slot", payload: { destination: d.code }, label: t.stage.planDestination(d.label) })} className="w-full rounded-full bg-ink py-2 text-sm font-semibold text-paper transition hover:bg-brand disabled:opacity-40">
-              {t.orb.chips.plan} →
+          <div className="mt-auto px-5 pb-5 pt-2">
+            <button disabled={busy} onClick={() => sendAction({ type: "set_slot", payload: { destination: d.code }, label: t.stage.planDestination(d.label) })} className={`${buttonClass("primary", "sm")} w-full`}>
+              {t.orb.chips.plan} <Arrow />
             </button>
           </div>
         </motion.article>
       ))}
-      <p className="text-xs text-muted md:col-span-3">
+      <p className="flex items-center gap-2 text-[12px] text-muted md:col-span-3">
         <Badge tone="est">{t.estimate}</Badge> {t.stage.costIndex}
       </p>
     </div>
@@ -491,7 +508,7 @@ export function FlightCardTicket({ c, index = 0 }: { c: FlightCard; index?: numb
       stamp={c.used_by.length ? `${t.stage.usedIn} ${c.used_by.map((x) => t.tiers[x]).join(" · ")}` : null}
       badges={
         <>
-          <Badge tone={c.kind === "live" ? "live" : "est"}>{c.kind === "live" ? "LIVE" : "EST"}</Badge>
+          <Badge tone={c.kind === "live" ? "live" : "est"}>{c.kind === "live" ? "Live" : "Est"}</Badge>
           {c.sandbox && <Badge tone="est">sandbox</Badge>}
         </>
       }
@@ -503,12 +520,12 @@ function FlightsPanel({ w }: { w: Workspace }) {
   const t = useT();
   const f = w.flights;
   return (
-    <div className="space-y-4">
-      {f.status === "estimate" && <p className="rounded-2xl bg-est-soft px-4 py-3 text-sm text-est">{t.canvas.estimateOnly}</p>}
+    <div className="space-y-5">
+      {f.status === "estimate" && <p className="rounded-[12px] border border-est/20 bg-est-soft px-4 py-3 text-[14px] text-est">{t.canvas.estimateOnly}</p>}
       {f.items.length === 0 ? (
         f.status !== "estimate" && <Waiting searching={f.status === "searching" || f.status === "idle"} />
       ) : (
-        <div className="grid gap-4 xl:grid-cols-2">
+        <div className="grid gap-5 xl:grid-cols-2">
           {[...f.items]
             .sort((a, b) => b.used_by.length - a.used_by.length)
             .map((c, i) => (
@@ -542,7 +559,7 @@ export function StayCardTicket({ c, index = 0, onStay, busy = false }: { c: Stay
             {c.sandbox && <Badge tone="est">sandbox</Badge>}
             {/* Saudi: open the hotel in the 3D explorer (1 km ring, walk to the mosque). */}
             {isSaudi && (
-              <Link href={`/explore?hotel=${encodeURIComponent(c.name)}`} className="rounded-full border border-brand/40 px-2 py-0.5 text-[11px] font-bold text-brand-deep hover:bg-brand hover:text-white">
+              <Link href={`/explore?hotel=${encodeURIComponent(c.name)}`} className="inline-flex items-center gap-1 rounded-full border border-ink/15 px-2 py-[3px] font-mono text-[10px] uppercase leading-none tracking-[.1em] text-ink transition hover:border-ink hover:bg-ink hover:text-paper">
                 {t.explore.nav} ↗
               </Link>
             )}
@@ -560,7 +577,7 @@ function StaysPanel({ w }: { w: Workspace }) {
   const s = w.stays;
   if (s.items.length === 0) return <Waiting searching={s.status === "searching" || s.status === "idle"} />;
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid gap-5 md:grid-cols-2">
       {[...s.items]
         .sort((a, b) => b.used_by.length - a.used_by.length)
         .map((c, i) => (
@@ -571,45 +588,69 @@ function StaysPanel({ w }: { w: Workspace }) {
 }
 
 // ------------------------------------------------------------- itinerary --
-function ItineraryPanel({ days }: { days: ItineraryDay[] }) {
+function ItineraryPanel({ days, title }: { days: ItineraryDay[]; title?: string }) {
   const t = useT();
   if (days.length === 0) return <Waiting searching />;
+  // Saudi: every day of the plan can be opened on the 3D map, its places
+  // numbered and joined along the real streets.
+  const plan: Plan | null = isSaudi
+    ? { title: title ?? "", days: days.map((d) => ({ label: t.day(d.day_index + 1), title: d.title, body: d.summary, area: d.area, acts: d.activities })) }
+    : null;
   return (
-    <ol className="relative space-y-4 before:absolute before:bottom-4 before:left-[27px] before:top-4 before:w-0.5 before:bg-gradient-to-b before:from-brand before:via-gold before:to-indigo md:before:left-[35px]">
+    <>
+    {plan && (
+      <Link href={dayPlanHref(plan, 0)} className={`${buttonClass("outline", "sm")} mb-6`}>
+        {t.explore.day.cta} <Arrow />
+      </Link>
+    )}
+    <ol className="relative">
       {days.map((d, i) => (
-        <motion.li key={d.day_index} className="relative flex gap-4 md:gap-6" initial={{ opacity: 0, x: -20 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true, margin: "-8% 0px" }} transition={{ delay: (i % 4) * 0.06, duration: 0.6 }}>
-          <span className="relative z-10 grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-night font-display text-xl font-semibold text-white shadow-lg md:h-[72px] md:w-[72px] md:text-2xl">{d.day_index + 1}</span>
-          <div className="min-w-0 flex-1 rounded-3xl bg-paper p-4 md:p-5">
-            <p className="text-[11px] font-bold uppercase tracking-[.18em] text-muted">
+        <motion.li
+          key={d.day_index}
+          className="relative grid gap-4 border-t border-line py-7 first:border-t-0 first:pt-0 md:grid-cols-[120px_minmax(0,1fr)] md:gap-8"
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: "-8% 0px" }}
+          transition={{ delay: (i % 4) * 0.05, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <div>
+            <p className="font-display text-[44px] leading-none tnum text-ink">{String(d.day_index + 1).padStart(2, "0")}</p>
+            <p className="mt-2 font-mono text-[10.5px] uppercase tracking-[.14em] text-brass">
               {t.day(d.day_index + 1)}
               {d.date ? ` · ${dayDate(d.date)}` : ""}
-              {d.area ? ` · ${d.area}` : ""}
             </p>
-            <h3 className="mt-1 font-display text-xl font-semibold">{d.title}</h3>
-            {d.summary && <p className="mt-1 text-sm leading-relaxed text-muted">{d.summary}</p>}
+          </div>
+          <div className="min-w-0">
+            {d.area && <p className="font-mono text-[10.5px] uppercase tracking-[.14em] text-muted">{d.area}</p>}
+            <h3 className="mt-1 font-display text-[23px] leading-tight tracking-[-0.02em]">{d.title}</h3>
+            {d.summary && <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted">{d.summary}</p>}
             {d.activities.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
+              <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2">
                 {d.activities.map((a) => (
-                  <span key={a} className="rounded-full border border-line bg-card px-3 py-1 text-xs font-medium">
+                  <li key={a} className="flex items-center gap-2 text-[13.5px] text-ink-soft">
+                    <span className="h-1 w-1 rotate-45 bg-brass" aria-hidden />
                     {a}
-                  </span>
+                  </li>
                 ))}
-              </div>
+              </ul>
+            )}
+            {plan && (
+              <Link
+                href={dayPlanHref(plan, i)}
+                className="mt-4 inline-flex items-center gap-1 rounded-full border border-ink/15 px-2.5 py-[5px] font-mono text-[10px] uppercase leading-none tracking-[.1em] text-ink transition hover:border-ink hover:bg-ink hover:text-paper"
+              >
+                {t.explore.day.ctaDay(t.day(d.day_index + 1))} ↗
+              </Link>
             )}
           </div>
         </motion.li>
       ))}
     </ol>
+    </>
   );
 }
 
 // -------------------------------------------------------------- packages --
-const tierStyle: Record<string, string> = {
-  hemat: "from-teal-600 to-emerald-800",
-  seimbang: "from-brand to-[#8f2a1a]",
-  nyaman: "from-indigo to-night",
-};
-
 function PackagesPanel({ w }: { w: Workspace }) {
   const t = useT();
   const highlight = useWorkspace((s) => s.highlight);
@@ -619,14 +660,15 @@ function PackagesPanel({ w }: { w: Workspace }) {
   return (
     <div>
       {w.recommendation?.reason && (
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-6 flex items-start gap-3 rounded-3xl bg-night p-4 text-white">
-          <Orb size={34} mode="done" />
-          <p className="text-sm leading-relaxed">
-            <strong className="text-gold">{t.canvas.recommended}:</strong> {w.recommendation.reason}
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-8 flex items-start gap-4 border-l border-brass pl-5">
+          <Orb size={30} mode="done" />
+          <p className="text-[15px] leading-relaxed text-ink-soft">
+            <span className="eyebrow mb-1 block text-brass">{t.canvas.recommended}</span>
+            {w.recommendation.reason}
           </p>
         </motion.div>
       )}
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         {w.packages.map((p, i) => (
           <PackageTier key={p.id} p={p} i={i} glow={highlight?.id === p.id} onOpen={() => !p.draft && setOpen(p.id)} />
         ))}
@@ -638,88 +680,99 @@ function PackagesPanel({ w }: { w: Workspace }) {
 
 function PackageTier({ p, i, glow, onOpen }: { p: WorkspacePackage; i: number; glow: boolean; onOpen: () => void }) {
   const t = useT();
+  const dark = p.recommended;
+  const ledger: [string, string, string, string][] = [
+    [t.live, money(p.live), "bg-live", dark ? "text-[#8fd3b4]" : "text-live"],
+    [t.estimate, money(p.estimate), "bg-est", dark ? "text-[#e0b77a]" : "text-est"],
+    [t.buffer, money(p.buffer), "bg-brass-line", ""],
+  ];
   return (
     <motion.article
       layout
-      initial={{ opacity: 0, y: 50, rotateX: 12 }}
-      animate={{ opacity: p.draft ? 0.8 : 1, y: 0, rotateX: 0, scale: glow ? 1.02 : 1 }}
-      transition={{ delay: i * 0.12, type: "spring", damping: 20 }}
-      whileHover={{ y: -6 }}
-      className={`relative flex flex-col overflow-hidden rounded-[28px] border bg-card ${glow ? "border-gold shadow-[0_0_0_4px_rgba(233,169,72,.25),0_30px_60px_-30px_rgba(224,67,42,.6)]" : p.recommended ? "border-brand/40" : "border-line"}`}
+      initial={{ opacity: 0, y: 36 }}
+      animate={{ opacity: p.draft ? 0.75 : 1, y: 0, scale: glow ? 1.015 : 1 }}
+      transition={{ delay: i * 0.12, type: "spring", damping: 22 }}
+      className={`relative flex flex-col overflow-hidden rounded-[20px] border transition-shadow duration-500 ${dark ? "border-night bg-night text-white" : "border-line bg-paper"} ${glow ? "shadow-[0_0_0_3px_rgba(207,178,127,.55),0_40px_70px_-40px_rgba(22,20,15,.7)]" : "shadow-[0_30px_60px_-50px_rgba(22,20,15,.6)]"}`}
     >
-      <div className={`relative bg-gradient-to-br ${tierStyle[p.tier] ?? "from-ink to-night"} px-5 pb-5 pt-4 text-white`}>
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold uppercase tracking-[.2em] text-white/80">{t.tiers[p.tier]}</span>
-          <div className="flex gap-1">
-            {p.draft && <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold">{t.canvas.draft}</span>}
+      <div className="px-6 pb-6 pt-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className={`eyebrow ${dark ? "text-gold" : "text-brass"}`}>{t.tiers[p.tier]}</span>
+          <div className="flex gap-1.5">
+            {p.draft && <span className={`rounded-full border px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[.12em] ${dark ? "border-white/25" : "border-ink/15"}`}>{t.canvas.draft}</span>}
             {(glow || p.recommended) && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-gold px-2 py-0.5 text-[10px] font-bold text-night">
-                <Orb size={12} /> {glow ? t.stage.highlighted : t.canvas.recommended}
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-gold py-0.5 pl-0.5 pr-2 font-mono text-[9.5px] uppercase tracking-[.1em] text-night">
+                <Orb size={14} /> {glow ? t.stage.highlighted : t.canvas.recommended}
               </span>
             )}
           </div>
         </div>
-        <p className="mt-1 text-sm text-white/75">{t.stage.tierLine[p.tier]}</p>
-        <motion.p key={p.total.amount} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-3 font-display text-4xl font-semibold tabular-nums">
+        <p className={`mt-2 text-[14px] ${dark ? "text-white/60" : "text-muted"}`}>{t.stage.tierLine[p.tier]}</p>
+        <motion.p key={p.total.amount} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-6 font-display text-[46px] leading-none tracking-[-0.03em] tnum">
           {money(p.total)}
         </motion.p>
-        <p className="text-xs text-white/70">
+        <p className={`mt-2 font-mono text-[11px] ${dark ? "text-white/50" : "text-muted"}`}>
           {p.nights} {t.canvas.nights}
           {p.budget ? ` · ${t.canvas.trip.budget} ${money(p.budget)}` : ""}
         </p>
       </div>
-      <div className="flex flex-1 flex-col p-5">
+      <div className={`flex flex-1 flex-col border-t px-6 pb-6 pt-5 ${dark ? "border-white/10" : "border-line"}`}>
         <Badge tone={feasTone[p.feasibility]} className="self-start">
           {t.feasibility[p.feasibility]}
         </Badge>
         {/* Proportions come from the server (no money arithmetic in the client). */}
-        <div className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-ink/[.06]" aria-hidden>
+        <div className={`mt-5 flex h-1 gap-px overflow-hidden rounded-full ${dark ? "bg-white/10" : "bg-ink/[.06]"}`} aria-hidden>
           {[
             [p.bar.live_pct, "bg-live"],
             [p.bar.estimate_pct, "bg-est"],
-            [p.bar.buffer_pct, "bg-gold"],
+            [p.bar.buffer_pct, "bg-brass-line"],
             [p.bar.over_pct, "bg-bad"],
           ].map(([pct, c], k) =>
-            Number(pct) > 0 ? <motion.span key={k} className={String(c)} initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ delay: 0.3 + i * 0.12 + k * 0.15, duration: 0.9, ease: [0.22, 1, 0.36, 1] }} /> : null,
+            Number(pct) > 0 ? <motion.span key={k} className={String(c)} initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ delay: 0.3 + i * 0.12 + k * 0.15, duration: 1, ease: [0.22, 1, 0.36, 1] }} /> : null,
           )}
         </div>
-        <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-          <dt className="flex items-center gap-1.5 text-muted">
-            <i className="h-2 w-2 rounded-full bg-live" />
-            {t.live}
-          </dt>
-          <dd className="text-right tabular-nums text-live">{money(p.live)}</dd>
-          <dt className="flex items-center gap-1.5 text-muted">
-            <i className="h-2 w-2 rounded-full bg-est" />
-            {t.estimate}
-          </dt>
-          <dd className="text-right tabular-nums text-est">{money(p.estimate)}</dd>
-          <dt className="flex items-center gap-1.5 text-muted">
-            <i className="h-2 w-2 rounded-full bg-gold" />
-            {t.buffer}
-          </dt>
-          <dd className="text-right tabular-nums">{money(p.buffer)}</dd>
+        <dl className="mt-4 space-y-2 text-[13px]">
+          {ledger.map(([label, v, dot, tone]) => (
+            <div key={label} className="flex items-center justify-between gap-3">
+              <dt className={`flex items-center gap-2 ${dark ? "text-white/60" : "text-muted"}`}>
+                <i className={`h-1.5 w-1.5 rotate-45 ${dot}`} />
+                {label}
+              </dt>
+              <dd className={`tnum ${tone}`}>{v}</dd>
+            </div>
+          ))}
           {p.shortfall.amount > 0 ? (
-            <>
-              <dt className="text-muted">{t.shortfall}</dt>
-              <dd className="text-right font-semibold tabular-nums text-bad">{money(p.shortfall)}</dd>
-            </>
+            <div className="flex justify-between gap-3">
+              <dt className={dark ? "text-white/60" : "text-muted"}>{t.shortfall}</dt>
+              <dd className="font-medium tnum text-bad">{money(p.shortfall)}</dd>
+            </div>
           ) : p.budget ? (
-            <>
-              <dt className="text-muted">{t.remaining}</dt>
-              <dd className="text-right font-semibold tabular-nums">{money(p.remaining)}</dd>
-            </>
+            <div className="flex justify-between gap-3">
+              <dt className={dark ? "text-white/60" : "text-muted"}>{t.remaining}</dt>
+              <dd className="font-medium tnum">{money(p.remaining)}</dd>
+            </div>
           ) : null}
         </dl>
-        <div className="mt-4 space-y-1.5 border-t border-dashed border-line pt-3 text-xs text-ink-soft">
-          {p.flight && <p className="truncate">✈ {p.flight}</p>}
-          {p.stay && <p className="truncate">🏨 {p.stay}</p>}
-        </div>
-        {p.sandbox && <p className="mt-2 text-[11px] text-est">{t.sandboxBanner}</p>}
-        <div className="mt-auto pt-4">
-          <Button variant={p.recommended || glow ? "primary" : "outline"} className="w-full" onClick={onOpen} disabled={p.draft}>
-            {t.details}
-          </Button>
+        {(p.flight || p.stay) && (
+          <dl className={`mt-5 space-y-2 border-t border-dashed pt-4 text-[13px] ${dark ? "border-white/15 text-white/80" : "border-ink/15 text-ink-soft"}`}>
+            {p.flight && (
+              <div className="flex gap-3">
+                <dt className={`w-12 shrink-0 font-mono text-[10px] uppercase tracking-[.1em] ${dark ? "text-white/40" : "text-muted"}`}>{t.categories.flight}</dt>
+                <dd className="min-w-0 truncate">{p.flight}</dd>
+              </div>
+            )}
+            {p.stay && (
+              <div className="flex gap-3">
+                <dt className={`w-12 shrink-0 font-mono text-[10px] uppercase tracking-[.1em] ${dark ? "text-white/40" : "text-muted"}`}>{t.categories.stay}</dt>
+                <dd className="min-w-0 truncate">{p.stay}</dd>
+              </div>
+            )}
+          </dl>
+        )}
+        {p.sandbox && <p className={`mt-3 text-[11.5px] leading-relaxed ${dark ? "text-gold/80" : "text-est"}`}>{t.sandboxBanner}</p>}
+        <div className="mt-auto pt-6">
+          <button onClick={onOpen} disabled={p.draft} className={`${buttonClass(dark ? "light" : glow ? "primary" : "outline")} w-full`}>
+            {t.details} <Arrow />
+          </button>
         </div>
       </div>
     </motion.article>
@@ -731,23 +784,23 @@ function NextSteps({ items }: { items: Suggestion[] }) {
   const t = useT();
   const { sendAction, busy } = useConversation();
   return (
-    <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} className="rounded-[32px] bg-night p-6 text-white md:p-8">
-      <div className="mb-4 flex items-center gap-3">
+    <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} className="rounded-[22px] bg-night p-7 text-white md:p-10">
+      <div className="mb-6 flex items-center gap-3.5">
         <Orb size={34} />
-        <p className="font-display text-2xl font-semibold">{t.canvas.nextActions}</p>
+        <p className="font-display text-[28px] leading-none tracking-[-0.02em]">{t.canvas.nextActions}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {items.map((s, i) => (
           <motion.button
             key={s.id}
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: i * 0.06 }}
             disabled={busy}
             onClick={() => sendAction({ ...s.action, label: s.label })}
-            className="group rounded-full border border-white/20 px-4 py-2 text-sm font-semibold transition hover:border-gold hover:bg-gold hover:text-night disabled:opacity-40"
+            className="group inline-flex items-center gap-2 rounded-full border border-white/20 px-4 py-2.5 text-[13.5px] font-medium transition hover:border-gold hover:bg-gold hover:text-night disabled:opacity-40"
           >
-            {s.label} <span className="inline-block transition group-hover:translate-x-1">→</span>
+            {s.label} <Arrow />
           </motion.button>
         ))}
       </div>
@@ -761,15 +814,15 @@ function EmptyStage() {
   const { sendText, busy } = useConversation();
   return (
     <section className="relative min-h-screen overflow-hidden bg-night text-white">
-      <Scene variant={scenes.empty} time="dawn" petals />
-      <div className="absolute inset-0 bg-gradient-to-b from-night/40 via-transparent to-night/80" />
-      <div className="relative mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center px-4 pt-16 text-center">
-        <Orb size={96} mode={busy ? "thinking" : "idle"} />
-        <h1 className="mt-8 font-display text-[clamp(2.6rem,6vw,4.8rem)] font-semibold leading-none">{t.stage.tellKora}</h1>
-        <p className="mt-4 max-w-lg text-white/75">{t.stage.tellKoraBody}</p>
-        <div className="mt-8 flex flex-wrap justify-center gap-2">
+      <Backdrop variant={scenes.empty} time="dawn" drift />
+      <div className="absolute inset-0 bg-night/45" />
+      <div className="relative mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center px-5 pt-16 text-center">
+        <Orb size={72} mode={busy ? "thinking" : "idle"} />
+        <h1 className="mt-10 font-display text-[clamp(2.8rem,6vw,5rem)] leading-[1] tracking-[-0.035em]">{t.stage.tellKora}</h1>
+        <p className="mt-5 max-w-lg text-[17px] leading-relaxed text-white/70">{t.stage.tellKoraBody}</p>
+        <div className="mt-10 flex flex-wrap justify-center gap-2">
           {t.examples.map((e) => (
-            <button key={e} onClick={() => sendText(e)} disabled={busy} className="glass-dark rounded-full border border-white/20 px-4 py-2 text-sm transition hover:border-gold hover:text-gold disabled:opacity-50">
+            <button key={e} onClick={() => sendText(e)} disabled={busy} className="glass-dark rounded-full border border-white/20 px-4 py-2 text-[13.5px] transition hover:border-gold disabled:opacity-50">
               {e}
             </button>
           ))}

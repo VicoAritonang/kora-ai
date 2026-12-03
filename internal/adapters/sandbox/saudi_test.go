@@ -80,7 +80,8 @@ func TestSaudiStays_UmrahBundlesSplitNights(t *testing.T) {
 		t.Fatalf("Clock Tower: %d, %v", len(mak), err)
 	}
 	for _, o := range mak {
-		if o.DistanceToStationM == nil || *o.DistanceToStationM > 200 {
+		// The partner towers measure to the mosque building's edge (across the plaza): up to ~400 m.
+		if o.DistanceToStationM == nil || *o.DistanceToStationM > 450 {
 			t.Errorf("%s is %v m from the Haram", o.Name, o.DistanceToStationM)
 		}
 	}

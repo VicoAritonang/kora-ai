@@ -13,6 +13,7 @@ import (
 
 	"github.com/koraai/koraai/internal/conversation"
 	"github.com/koraai/koraai/internal/domain"
+	"github.com/koraai/koraai/internal/intent"
 	"github.com/koraai/koraai/internal/reference"
 	"github.com/koraai/koraai/internal/store/postgres"
 	"github.com/koraai/koraai/internal/transport/http/ndjson"
@@ -465,4 +466,25 @@ func (a *API) PostAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 202, map[string]any{"message": res.Message, "run": toRun(res.Run)})
+}
+
+// PostIntent handles POST /conversations/{id}/intent: JEV reads a line from
+// Rihla's bar and says which part of the journey page it belongs to, and
+// whether the planner must run (internal/intent).
+func (a *API) PostIntent(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var in intent.Input
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if _, err := a.Conv.Get(r.Context(), session(r).UserID, id); err != nil {
+		a.convError(w, r, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+	defer cancel()
+	writeJSON(w, 200, intent.Classify(ctx, a.Decider, in))
 }

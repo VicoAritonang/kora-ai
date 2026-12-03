@@ -80,7 +80,7 @@ export function SupplierInfo({ supplier, hotelName }: { supplier: ExploreSupplie
         </div>
       )}
       {((supplier.policies?.length ?? 0) > 0 || supplier.extra_info) && (
-        <button className="mt-2 text-[11px] font-semibold text-gold underline-offset-2 hover:underline" onClick={() => setOpen(!open)}>
+        <button className="mt-2 text-[11px] font-medium text-gold underline-offset-2 hover:underline" onClick={() => setOpen(!open)}>
           {t.policies} {open ? "▴" : "▾"}
         </button>
       )}
@@ -134,7 +134,7 @@ export function HotelRates({ hotel }: { hotel: ExploreHotel }) {
 
   return (
     <div className="mt-3 rounded-2xl bg-white/5 p-3">
-      <p className="text-[11px] font-bold uppercase tracking-[.18em] text-gold">{t.checkTitle}</p>
+      <p className="font-mono text-[10.5px] font-medium uppercase tracking-[.16em] text-gold">{t.checkTitle}</p>
       <div className="mt-2 grid grid-cols-2 gap-2">
         <label>
           <span className={LABEL}>{t.checkIn}</span>
@@ -201,7 +201,7 @@ export function HotelRates({ hotel }: { hotel: ExploreHotel }) {
         <div className="mt-3">
           <p className="text-[11px] text-white/55">
             {t.nights(res.nights)} · {res.check_in} → {res.check_out}
-            {res.mode === "mock" && <span className="ml-1 font-semibold text-[#ffb38a]">({t.mock})</span>}
+            {res.mode === "mock" && <span className="ml-1 font-medium text-[#ffb38a]">({t.mock})</span>}
           </p>
           {res.rates.length === 0 && <p className="mt-2 text-xs text-white/75">{t.soldOut}</p>}
           <ul className="mt-2 space-y-2">
@@ -211,11 +211,11 @@ export function HotelRates({ hotel }: { hotel: ExploreHotel }) {
                 <li key={r.book_hash} className={`rounded-xl border p-2.5 ${mine ? "border-gold/70 bg-gold/10" : "border-white/10 bg-night/40"}`}>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold">{r.room_name}</p>
+                      <p className="truncate text-sm font-medium">{r.room_name}</p>
                       <p className="text-[11px] text-white/65">{t.meals[r.meal] ?? r.meal}</p>
                     </div>
                     <div className="shrink-0 text-right">
-                      <p className="font-display text-base font-semibold leading-tight">{money(r.total, r.currency, locale)}</p>
+                      <p className="font-display text-base font-normal leading-tight">{money(r.total, r.currency, locale)}</p>
                       <p className="text-[10px] text-white/50">{t.total(res.nights, res.rooms)}</p>
                     </div>
                   </div>
@@ -223,7 +223,7 @@ export function HotelRates({ hotel }: { hotel: ExploreHotel }) {
                     {money(r.per_night, r.currency, locale)}
                     {t.perNight}
                   </p>
-                  <p className={`mt-1 text-[11px] ${r.refundable ? "text-[#2bd4a4]" : "text-white/55"}`}>
+                  <p className={`mt-1 text-[11px] ${r.refundable ? "text-[#8fd3b4]" : "text-white/55"}`}>
                     {r.refundable && r.free_cancellation_before ? t.freeCancel(utcDate(r.free_cancellation_before, locale)) : t.nonRefundable}
                   </p>
                   {r.pay_at_hotel.map((x) => (
@@ -232,7 +232,7 @@ export function HotelRates({ hotel }: { hotel: ExploreHotel }) {
                   <div className="mt-1.5 flex items-center justify-between">
                     <span className="text-[11px] text-[#ffb38a]">{r.rooms_left && r.rooms_left <= 3 ? t.left(r.rooms_left) : ""}</span>
                     <button
-                      className="rounded-full border border-white/25 px-3 py-1 text-[11px] font-semibold transition hover:border-gold hover:bg-gold hover:text-night disabled:opacity-50"
+                      className="rounded-full border border-white/25 px-3 py-1 text-[11px] font-medium transition hover:border-gold hover:bg-gold hover:text-night disabled:opacity-50"
                       disabled={prebook.isPending}
                       onClick={() => prebook.mutate(r)}
                     >
@@ -246,7 +246,7 @@ export function HotelRates({ hotel }: { hotel: ExploreHotel }) {
             })}
           </ul>
           {!all && res.rates.length > shown.length && (
-            <button className="mt-2 text-[11px] font-semibold text-gold hover:underline" onClick={() => setAll(true)}>
+            <button className="mt-2 text-[11px] font-medium text-gold hover:underline" onClick={() => setAll(true)}>
               {t.showAll(res.rates.length)}
             </button>
           )}
@@ -260,7 +260,7 @@ function Confirmed({ before, res }: { before: ExploreRate; res: ExplorePrebookRe
   const t = useT().hotelRates;
   const { locale } = useLocale();
   return (
-    <div className={`mt-2 rounded-lg p-2 text-[11px] leading-relaxed ${res.price_changed ? "bg-[#ff8a4c]/15 text-[#ffcfb5]" : "bg-[#2bd4a4]/12 text-[#bff3e4]"}`}>
+    <div className={`mt-2 rounded-lg p-2 text-[11px] leading-relaxed ${res.price_changed ? "bg-[#ff8a4c]/15 text-[#ffcfb5]" : "bg-[#8fd3b4]/12 text-[#bff3e4]"}`}>
       <p className="font-bold">{res.price_changed ? "⚠ " : "✓ "}{t.confirmed}: {money(res.rate.total, res.rate.currency, locale)}</p>
       <p className="mt-0.5">
         {res.price_changed ? t.priceUp(money(before.total, before.currency, locale), money(res.rate.total, res.rate.currency, locale), res.max_increase_pct) : t.confirmedNote}

@@ -28,6 +28,11 @@ var (
 	jst  = time.FixedZone("JST", 9*3600)
 )
 
+// AlwaysAvailable keeps every sandbox hotel bookable on every date, so a
+// demonstration never loses a hotel to a simulated "fully booked". Set it to
+// false to exercise the sold-out paths.
+var AlwaysAvailable = true
+
 // Suppliers implements FlightSupplier and StaySupplier.
 type Suppliers struct {
 	Clock         platform.Clock
@@ -325,7 +330,7 @@ func (s *Suppliers) SearchStays(ctx context.Context, q ports.StayQuery) ([]domai
 			continue
 		}
 		hh := hash(h.name, q.CheckIn.String(), q.CheckOut.String())
-		if hh%9 == 0 {
+		if !AlwaysAvailable && hh%9 == 0 {
 			continue // fully booked
 		}
 		nightly := h.nightlyJPY * hotelSeason(q.CheckIn.Month, strings.ToUpper(q.City)) / 1000 * jitter(hh>>8, 8) / 1000

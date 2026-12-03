@@ -15,8 +15,8 @@ import (
 
 // Versions of each prompt file. Bump when the text changes.
 const (
-	PlannerVersion    = "planner-v6"
-	NarratorVersion   = "narrator-v2"
+	PlannerVersion    = "planner-v8"
+	NarratorVersion   = "narrator-v5"
 	InfoVersion       = "info-v2"
 	ChitchatVersion   = "chitchat-v2"
 	ExtractorVersion  = "extractor-v4"

@@ -1,10 +1,11 @@
 "use client";
-// Landing chapter for the Saudi market: the Umrah in four steps, the talbiyah
-// in Arabic, and two ways on — the full guide or planning straight away.
+// Landing chapter for the Saudi market: the Umrah in its four rites (a real
+// sequence, so it is numbered), the talbiyah in Arabic, and two ways on —
+// the full guide or planning straight away.
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useLocale } from "@/i18n";
-import { Kicker, Reveal } from "@/components/ui";
+import { Arrow, Kicker, Reveal, buttonClass } from "@/components/ui";
 import { guides, TALBIYAH } from "@/lib/guide";
 import { useLaunchKora } from "@/features/orb/useLaunch";
 
@@ -13,53 +14,52 @@ export function UmrahChapter() {
   const g = guides[locale];
   const launch = useLaunchKora();
   return (
-    <section className="pattern-star relative overflow-hidden bg-paper py-24 md:py-32">
-      <div className="mx-auto max-w-7xl px-4 md:px-8">
-        <div className="grid gap-10 md:grid-cols-[1fr_1.1fr] md:items-end">
+    <section className="relative overflow-hidden bg-paper-deep py-28 md:py-40">
+      <div className="mx-auto max-w-[88rem] px-5 md:px-10">
+        <div className="grid gap-12 lg:grid-cols-[1fr_1.1fr] lg:items-end">
           <Reveal>
             <Kicker>{g.chapterKicker}</Kicker>
-            <h2 className="font-display text-[clamp(2.2rem,5vw,4rem)] font-semibold leading-[1]">{g.chapterTitle}</h2>
-            <p className="mt-4 max-w-xl text-muted">{g.chapterBody}</p>
+            <h2 className="font-display text-[clamp(2.5rem,5vw,4.8rem)] leading-[1] tracking-[-0.03em]">{g.chapterTitle}</h2>
+            <p className="mt-6 max-w-xl text-[16px] leading-[1.75] text-muted">{g.chapterBody}</p>
           </Reveal>
           <Reveal delay={0.1}>
-            <figure className="rounded-[28px] border border-gold/30 bg-night px-6 py-6 text-center text-white shadow-[0_30px_60px_-35px_rgba(7,29,31,.6)]">
-              <p lang="ar" dir="rtl" className="font-arabic text-[clamp(1.25rem,2.6vw,1.9rem)] leading-[1.9] text-gold">
+            <figure className="border-l border-brass-line pl-6 md:pl-10">
+              <p lang="ar" dir="rtl" className="font-arabic text-[clamp(1.35rem,2.4vw,2rem)] leading-[2] text-ink">
                 {TALBIYAH}
               </p>
-              <figcaption className="mt-3 text-xs uppercase tracking-[.22em] text-white/55">{g.duas[0]!.when}</figcaption>
+              <figcaption className="eyebrow mt-4 text-brass">{g.duas[0]!.when}</figcaption>
             </figure>
           </Reveal>
         </div>
 
-        <ol className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <ol className="mt-20 grid border-t border-ink/15 sm:grid-cols-2 lg:grid-cols-4">
           {g.steps.map((s, i) => (
             <motion.li
               key={s.n}
-              initial={{ opacity: 0, y: 30 }}
+              initial={{ opacity: 0, y: 24 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-10% 0px" }}
-              transition={{ delay: i * 0.12, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-              className="group relative flex flex-col overflow-hidden rounded-[26px] border border-line bg-card p-6 shadow-[0_18px_30px_-22px_rgba(19,32,27,.35)]"
+              transition={{ delay: i * 0.1, duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+              className="relative flex flex-col border-b border-ink/15 py-8 sm:pr-8 lg:border-b-0 lg:border-r lg:px-8 lg:first:pl-0 lg:last:border-r-0"
             >
-              <span className="absolute -right-6 -top-6 grid h-24 w-24 place-items-center rounded-full bg-brand-soft font-display text-4xl font-semibold text-brand/40" aria-hidden>
-                {s.n}
-              </span>
-              <p lang="ar" dir="rtl" className="font-arabic text-3xl leading-tight text-brand">
+              <p className="font-mono text-[11px] tracking-[.2em] text-brass">
+                {String(s.n).padStart(2, "0")} · {s.name}
+              </p>
+              <p lang="ar" dir="rtl" className="mt-8 text-left font-arabic text-[44px] leading-none text-ink">
                 {s.arabic}
               </p>
-              <p className="mt-2 text-[11px] font-bold uppercase tracking-[.22em] text-gold">{s.name}</p>
-              <h3 className="mt-1 font-display text-xl font-semibold leading-snug">{s.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted">{s.body}</p>
+              <h3 className="mt-8 font-display text-[24px] leading-[1.15] tracking-[-0.02em]">{s.title}</h3>
+              <p className="mt-3 text-[14.5px] leading-[1.7] text-muted">{s.body}</p>
             </motion.li>
           ))}
         </ol>
 
-        <Reveal delay={0.2} className="mt-10 flex flex-wrap items-center gap-3">
-          <button onClick={() => launch(g.ctaPrompt)} className="rounded-full bg-brand px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-deep">
-            {g.ctaButton}
+        <Reveal delay={0.2} className="mt-14 flex flex-wrap items-center gap-3">
+          <button onClick={() => launch(g.ctaPrompt)} className={buttonClass("primary", "lg")}>
+            {g.ctaButton} <Arrow />
           </button>
-          <Link href="/guide" className="rounded-full border border-ink/15 px-6 py-3 text-sm font-semibold transition hover:bg-ink hover:text-paper">
-            {g.readGuide} →
+          <Link href="/guide" className={buttonClass("outline", "lg")}>
+            {g.readGuide}
           </Link>
         </Reveal>
       </div>

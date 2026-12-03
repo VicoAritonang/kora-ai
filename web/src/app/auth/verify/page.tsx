@@ -4,7 +4,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api/client";
 import { useT } from "@/i18n";
-import { Button, Spinner } from "@/components/ui";
+import { Button } from "@/components/ui";
+import { Orb } from "@/features/orb/Orb";
 
 function Verify() {
   const t = useT();
@@ -26,15 +27,18 @@ function Verify() {
       .catch(() => setFailed(true));
   }, [token, qc, router]);
   return (
-    <div className="grid min-h-screen place-items-center bg-paper p-6 text-center">
-      {failed ? (
-        <div>
-          <p className="mb-3">{t.verifyFailed}</p>
-          <Button onClick={() => router.replace("/account")}>{t.login}</Button>
-        </div>
-      ) : (
-        <Spinner label={t.verifying} />
-      )}
+    <div className="grain grid min-h-screen place-items-center bg-paper p-6 text-center">
+      <div className="flex max-w-sm flex-col items-center">
+        <Orb size={56} mode={failed ? "idle" : "thinking"} />
+        <p className="mt-8 font-display text-[30px] leading-tight tracking-[-0.025em]" role="status">
+          {failed ? t.verifyFailed : t.verifying}
+        </p>
+        {failed && (
+          <Button className="mt-8" onClick={() => router.replace("/account")}>
+            {t.login}
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

@@ -13,7 +13,7 @@ export function Composer({ busy, onSend, onCancel, autoFocus = false, placeholde
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 168)}px`;
   }, [text]);
   const submit = () => {
     const s = text.trim();
@@ -22,8 +22,8 @@ export function Composer({ busy, onSend, onCancel, autoFocus = false, placeholde
     setText("");
   };
   return (
-    <div className="px-3 pb-3 pt-2">
-      <div className="flex items-end gap-2 rounded-[22px] border border-line bg-card p-1.5 pl-4 shadow-sm transition focus-within:border-brand/50 focus-within:shadow-[0_0_0_4px_rgba(224,67,42,.08)]">
+    <div className="border-t border-line bg-card/60 px-4 pb-3 pt-3">
+      <div className="flex items-end gap-2 rounded-[16px] border border-line bg-card p-1.5 pl-4 transition focus-within:border-ink/35 focus-within:shadow-[0_0_0_4px_rgba(207,178,127,.18)]">
         <label htmlFor="composer" className="sr-only">
           {t.placeholder}
         </label>
@@ -41,10 +41,11 @@ export function Composer({ busy, onSend, onCancel, autoFocus = false, placeholde
               submit();
             }
           }}
-          className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent py-2.5 text-[15px] leading-snug outline-none placeholder:text-muted/70"
+          className="max-h-[168px] min-h-[40px] flex-1 resize-none bg-transparent py-2.5 text-[15px] leading-snug outline-none placeholder:text-muted/70 focus-visible:outline-none"
         />
         {onCancel ? (
-          <button onClick={onCancel} className="h-10 shrink-0 rounded-full border border-line px-4 text-sm font-semibold hover:bg-ink/5">
+          <button onClick={onCancel} className="flex h-10 shrink-0 items-center gap-2 rounded-full border border-line px-4 text-[13px] font-medium transition hover:border-ink/40">
+            <span className="h-2 w-2 rounded-[2px] bg-ink" aria-hidden />
             {t.cancel}
           </button>
         ) : (
@@ -52,15 +53,15 @@ export function Composer({ busy, onSend, onCancel, autoFocus = false, placeholde
             onClick={submit}
             disabled={busy || !text.trim()}
             aria-label={t.send}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand text-white transition hover:bg-brand-deep disabled:bg-ink/15"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-paper transition hover:bg-brand-deep disabled:bg-ink/10 disabled:text-ink/30"
           >
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
-              <path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
+              <path d="M8 13.5V2.5M3.5 7L8 2.5 12.5 7" stroke="currentColor" strokeWidth="1.5" fill="none" />
             </svg>
           </button>
         )}
       </div>
-      <p className="mt-1.5 px-3 text-[10.5px] text-muted">{t.orb.hint}</p>
+      <p className="mt-2 px-1 font-mono text-[10px] tracking-[.04em] text-muted/80">{t.orb.hint}</p>
     </div>
   );
 }

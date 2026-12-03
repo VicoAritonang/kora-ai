@@ -20,6 +20,15 @@ export type RepriceResult = Schemas["RepriceResult"];
 export type DestinationEstimate = Schemas["DestinationEstimate"];
 export type Problem = Schemas["Problem"];
 export type Workspace = Schemas["Workspace"];
+export type PageIntent = {
+  action: "look" | "change" | "ask";
+  stage: "brief" | "flights" | "stays" | "plan" | "packages";
+  focus: "none" | "walk" | "landmark" | "mosque" | "food" | "cafe" | "shop" | "park";
+  city: "MAK" | "MED" | "";
+  tier: "hemat" | "seimbang" | "nyaman" | "";
+  confidence: number;
+  source: "jev" | "default";
+};
 export type WorkspacePackage = Schemas["WorkspacePackage"];
 export type FlightCard = Schemas["FlightCard"];
 export type StayCard = Schemas["StayCard"];
@@ -158,6 +167,10 @@ export const api = {
   conversation: (id: string) => request<Conversation>("GET", `/conversations/${id}`),
   renameConversation: (id: string, title: string) => request<Conversation>("PATCH", `/conversations/${id}`, { title }),
   deleteConversation: (id: string) => request<void>("DELETE", `/conversations/${id}`),
+  /** JEV reads a line from Rihla's bar: where on the page it belongs and
+   * whether the planner must run (internal/intent). */
+  intent: (id: string, body: { text: string; stage: string; context: string }) =>
+    request<PageIntent>("POST", `/conversations/${id}/intent`, body),
   messages: (id: string) => request<{ items: Message[]; next_cursor: string | null }>("GET", `/conversations/${id}/messages?limit=100`),
   send: (id: string, content: string, key = idem()) =>
     request<{ message: Message; run: Run }>("POST", `/conversations/${id}/messages`, { content }, { "Idempotency-Key": key }),

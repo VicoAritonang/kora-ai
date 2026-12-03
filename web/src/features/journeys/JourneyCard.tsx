@@ -1,65 +1,56 @@
 "use client";
-import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
+import { motion } from "motion/react";
 import Link from "next/link";
 import type { Journey } from "@/lib/journeys";
 import { useT } from "@/i18n";
-import { Scene } from "@/components/scene/Scene";
+import { Arrow } from "@/components/ui";
+import { Backdrop } from "@/components/scene/Backdrop";
 
-/** Tall story card with a live mini-scene and a gentle 3D tilt. */
-export function JourneyCard({ j, index = 0 }: { j: Journey; index?: number }) {
+/** Editorial journey card: a tall still, then the story set beneath it. */
+export function JourneyCard({ j, index = 0, tone = "light" }: { j: Journey; index?: number; tone?: "light" | "dark" }) {
   const t = useT();
-  const mx = useMotionValue(0.5);
-  const my = useMotionValue(0.5);
-  const rx = useSpring(useTransform(my, [0, 1], [6, -6]), { stiffness: 200, damping: 20 });
-  const ry = useSpring(useTransform(mx, [0, 1], [-8, 8]), { stiffness: 200, damping: 20 });
+  const dark = tone === "dark";
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 40 }}
+    <motion.article
+      initial={{ opacity: 0, y: 32 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-10% 0px" }}
-      transition={{ duration: 0.8, delay: (index % 3) * 0.1, ease: [0.22, 1, 0.36, 1] }}
-      style={{ perspective: 1000 }}
+      viewport={{ once: true, margin: "-8% 0px" }}
+      transition={{ duration: 1, delay: (index % 3) * 0.12, ease: [0.22, 1, 0.36, 1] }}
     >
-      <motion.div
-        style={{ rotateX: rx, rotateY: ry }}
-        onMouseMove={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          mx.set((e.clientX - r.left) / r.width);
-          my.set((e.clientY - r.top) / r.height);
-        }}
-        onMouseLeave={() => {
-          mx.set(0.5);
-          my.set(0.5);
-        }}
-        className="group relative"
-      >
-        <Link href={`/journeys/${j.slug}`} className="relative block aspect-[4/5] overflow-hidden rounded-[28px] bg-night shadow-[0_30px_60px_-30px_rgba(13,18,38,.6)]">
-          <div className="absolute inset-0 transition duration-700 ease-[cubic-bezier(.22,1,.36,1)] group-hover:scale-[1.06]">
-            <Scene variant={j.scene} time={j.chapters[0]?.time ?? "dusk"} parallax={false} compact />
+      <Link href={`/journeys/${j.slug}`} className="group block">
+        <div className="relative aspect-[4/5] overflow-hidden rounded-[18px] bg-night">
+          <div className="absolute inset-0 transition duration-[1.6s] ease-[cubic-bezier(.22,1,.36,1)] group-hover:scale-[1.05]">
+            <Backdrop variant={j.scene} time={j.chapters[0]?.time ?? "dusk"} grade="soft" compact />
           </div>
-          <div className="absolute inset-0 bg-gradient-to-t from-night via-night/40 to-transparent" />
-          <div className="absolute inset-x-0 top-0 flex items-center justify-between p-5">
-            <span className="glass-dark rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-[.16em] text-white">{j.kicker}</span>
-            <span className="glass-dark rounded-full px-3 py-1 text-[11px] font-semibold text-white/85">{j.season}</span>
+          <div className="absolute inset-0 bg-gradient-to-t from-night/70 via-transparent to-night/20" />
+          <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-5">
+            <span className="eyebrow !text-[10px] text-white/85">{j.kicker}</span>
           </div>
-          <div className="absolute inset-x-0 bottom-0 p-6 text-white">
-            <h3 className="font-display text-[28px] font-semibold leading-[1.05]">{j.title}</h3>
-            <p className="mt-2 line-clamp-2 text-sm text-white/75">{j.tagline}</p>
-            <div className="mt-4 flex items-center justify-between">
-              <div className="flex flex-wrap gap-1.5">
-                {j.mood.map((m) => (
-                  <span key={m} className="rounded-full border border-white/25 px-2.5 py-0.5 text-[11px] font-semibold text-white/85">
-                    {m}
-                  </span>
-                ))}
-              </div>
-              <span className="flex items-center gap-1 text-sm font-semibold opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100 md:-translate-x-2">
-                {t.journey.read} →
-              </span>
+          <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-5">
+            <div className="flex flex-wrap gap-1.5">
+              {j.mood.slice(0, 3).map((m) => (
+                <span key={m} className="rounded-full border border-white/25 bg-night/20 px-2.5 py-1 text-[11px] text-white/85 backdrop-blur-sm">
+                  {m}
+                </span>
+              ))}
             </div>
+            <span className="grid h-10 w-10 shrink-0 translate-y-2 place-items-center rounded-full bg-paper text-ink opacity-0 transition duration-500 group-hover:translate-y-0 group-hover:opacity-100">
+              <Arrow />
+            </span>
           </div>
-        </Link>
-      </motion.div>
-    </motion.div>
+        </div>
+        <div className="mt-6">
+          <p className={`font-mono text-[11px] uppercase tracking-[.16em] ${dark ? "text-gold" : "text-brass"}`}>
+            {t.journey.season} · {j.season}
+          </p>
+          <h3 className={`mt-3 font-display text-[28px] leading-[1.08] tracking-[-0.025em] ${dark ? "text-white" : "text-ink"}`}>{j.title}</h3>
+          <p className={`mt-3 line-clamp-2 text-[15px] leading-relaxed ${dark ? "text-white/60" : "text-muted"}`}>{j.tagline}</p>
+          <span className={`mt-4 inline-flex items-center gap-2 text-[13.5px] font-medium ${dark ? "text-white" : "text-ink"}`}>
+            <span className="link-line">{t.journey.read}</span>
+            <Arrow />
+          </span>
+        </div>
+      </Link>
+    </motion.article>
   );
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	chimw "github.com/go-chi/chi/v5/middleware"
 
 	"github.com/koraai/koraai/internal/transport/http/handlers"
 	mw "github.com/koraai/koraai/internal/transport/http/middleware"
@@ -56,6 +57,7 @@ func Router(a *handlers.API, log *slog.Logger) http.Handler {
 			r.Post("/conversations/{id}/messages", a.PostMessage)
 			r.Patch("/conversations/{id}/trip-state", a.PatchTripState)
 			r.Post("/conversations/{id}/actions", a.PostAction)
+			r.Post("/conversations/{id}/intent", a.PostIntent)
 			r.Get("/conversations/{id}/packages", a.ListPackages)
 
 			r.Get("/runs/{id}", a.GetRun)
@@ -73,7 +75,9 @@ func Router(a *handlers.API, log *slog.Logger) http.Handler {
 			r.Delete("/reminders/{id}", a.DeleteReminder)
 			r.Post("/feedback", a.Feedback)
 
-			r.Get("/explore/profile", a.ExploreProfile)
+			// The profile is ~740 KB of JSON (1,005 hotels, 681 places); gzip
+			// brings it to a fraction. Streams (NDJSON, SSE) are not compressed.
+			r.With(chimw.Compress(5, "application/json")).Get("/explore/profile", a.ExploreProfile)
 			r.Post("/explore/resolve", a.ExploreResolve)
 			r.Post("/explore/turn", a.ExploreTurn)
 			r.Post("/explore/hotels/{id}/rates", a.ExploreHotelRates)

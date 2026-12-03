@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -170,7 +173,22 @@ func (t *ProposeDayPlan) Execute(ctx context.Context, raw json.RawMessage, rc *a
 	nights := rc.Request.Nights
 	var problems []string
 	if len(a.Days) != nights+1 {
-		problems = append(problems, fmt.Sprintf("expected %d days (nights+1), got %d", nights+1, len(a.Days)))
+		// Name the missing days: gpt-4o-mini does not recount on its own.
+		have := map[int]bool{}
+		for _, d := range a.Days {
+			have[d.DayIndex] = true
+		}
+		var missing []string
+		for i := 0; i <= nights; i++ {
+			if !have[i] {
+				missing = append(missing, strconv.Itoa(i))
+			}
+		}
+		msg := fmt.Sprintf("expected %d days (nights+1, day_index 0..%d), got %d", nights+1, nights, len(a.Days))
+		if len(missing) > 0 {
+			msg += fmt.Sprintf("; add day_index %s (day_index %d is the day you fly home) and send all %d days again", strings.Join(missing, ", "), nights, nights+1)
+		}
+		problems = append(problems, msg)
 	}
 	plan := packagebuilder.DayPlan{ID: platform.NewID()}
 	seenDay := map[int]bool{}
@@ -211,6 +229,9 @@ func (t *ProposeDayPlan) Execute(ctx context.Context, raw json.RawMessage, rc *a
 			problems = append(problems, fmt.Sprintf("day %d is a travel day; keep it to at most 2 light activities", d.DayIndex))
 		}
 		plan.Days = append(plan.Days, pd)
+	}
+	if p := umrahDayProblem(rc, plan.Days); p != "" {
+		return agent.Fail("invalid_plan", p, true), nil
 	}
 	if len(problems) > 0 && len(plan.Days) < nights+1 {
 		return agent.Fail("invalid_plan", strings.Join(problems, "; "), true), nil
@@ -291,6 +312,9 @@ func (t *BuildPackages) Execute(ctx context.Context, raw json.RawMessage, rc *ag
 	if !planOK {
 		return agent.Fail("unknown_day_plan", "day_plan_id does not match the stored plan; call propose_day_plan first.", true), nil
 	}
+	if hint := tooFar(rc, sel.Stays); hint != "" {
+		return agent.Fail("too_far_to_walk", hint, true), nil
+	}
 	in := BuilderInput(rc, sel, t.d.Policy, rc.Now())
 	out, err := packagebuilder.Build(in)
 	if err != nil && allExpired(out.Rejected, len(in.Flights)+len(in.Stays)) {
@@ -298,6 +322,9 @@ func (t *BuildPackages) Execute(ctx context.Context, raw json.RawMessage, rc *ag
 	}
 	if err != nil {
 		return agent.Fail("no_combination", "No flight/stay combination lines up (check-in must equal flight arrival date, check-out the return date) or no candidates: "+err.Error(), true), nil
+	}
+	if hint := cheaperWalk(rc, sel.Stays, out.Packages); hint != "" {
+		return agent.Fail("cheaper_walkable_stay", hint, true), nil
 	}
 	rc.Lock()
 	rc.Selection = sel
@@ -370,12 +397,182 @@ func BuilderInput(rc *agent.RunContext, sel *agent.Selection, policy packagebuil
 			in.Stays = append(in.Stays, rc.Stays[id])
 		}
 	} else {
+		// No selection (the planner ran out of steps, or its choice did not
+		// line up): every candidate, but a traveller who cannot walk far
+		// keeps only the stays within the walk, when there are any; the
+		// same rule build_packages enforces (tooFar).
+		walk := needsWalk(rc.Request)
+		var near []domain.StayOffer
 		for _, s := range rc.Stays {
 			in.Stays = append(in.Stays, s)
+			if walk && s.DistanceToStationM != nil && *s.DistanceToStationM <= walkLimitM {
+				near = append(near, s)
+			}
+		}
+		if len(near) > 0 {
+			in.Stays = near
 		}
 	}
 	for _, a := range rc.Activities {
 		in.Activities = append(in.Activities, a)
 	}
 	return in
+}
+
+// ------------------------------------------------- the traveller's walk --
+
+// walkLimitM is the farthest a guest who cannot walk far is housed from the
+// Haram: the Makkah hotel of an Umrah stay, door to the mosque's edge.
+const walkLimitM = 500
+
+// needsWalk reports whether the trip is an Umrah where the hotel must be a
+// short walk from the Haram: elderly or wheelchair travellers, or a request
+// to stay near the mosque.
+func needsWalk(r domain.TripRequest) bool {
+	if r.Destination == nil || r.Destination.Code != "UMR" {
+		return false
+	}
+	for _, s := range r.Special {
+		switch s.Kind {
+		case "elderly", "accessibility":
+			return true
+		case "area":
+			t := strings.ToLower(s.Text)
+			if strings.Contains(t, "haram") || strings.Contains(t, "masjid") || strings.Contains(t, "mosque") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// tooFar returns a hint when stays chosen for such a traveller are beyond
+// the walk, naming the walkable offers already seen in this run (cheapest
+// first) so the planner can choose again without searching from memory.
+func tooFar(rc *agent.RunContext, ids []uuid.UUID) string {
+	if !needsWalk(rc.Request) {
+		return ""
+	}
+	rc.Lock()
+	defer rc.Unlock()
+	var far []string
+	for _, id := range ids {
+		s := rc.Stays[id]
+		if s.DistanceToStationM == nil || *s.DistanceToStationM > walkLimitM {
+			far = append(far, sanitize(s.Name, 90))
+		}
+	}
+	if len(far) == 0 {
+		return ""
+	}
+	var ok []domain.StayOffer
+	for _, s := range rc.Stays {
+		if s.DistanceToStationM != nil && *s.DistanceToStationM <= walkLimitM {
+			ok = append(ok, s)
+		}
+	}
+	sort.Slice(ok, func(i, j int) bool { return ok[i].PriceIDR < ok[j].PriceIDR })
+	var b strings.Builder
+	fmt.Fprintf(&b, "The traveller cannot walk far: every stay must be within %d m of the Haram. Too far: %s. ", walkLimitM, strings.Join(far, "; "))
+	if len(ok) < 3 {
+		b.WriteString(`Call search_stays with area "Clock Tower" and with area "Jabal Omar" (same dates), then build_packages again with three of the offers within ` + fmt.Sprint(walkLimitM) + " m.")
+	}
+	if len(ok) > 0 {
+		b.WriteString("Offers within the walk (cheapest first): ")
+		for i, s := range ok {
+			if i == 8 {
+				break
+			}
+			if i > 0 {
+				b.WriteString("; ")
+			}
+			fmt.Fprintf(&b, "%s = %s (%d m)", s.ID, sanitize(s.Name, 90), *s.DistanceToStationM)
+		}
+		b.WriteString(". Pass three of them (cheapest, middle, most expensive) with the same flights and day_plan_id.")
+	}
+	return b.String()
+}
+
+var makkahNights = regexp.MustCompile(`Makkah: .*?\((\d+) nights?\)`)
+
+// umrahDayProblem checks the day plan of an Umrah against the stays found:
+// days before the Makkah nights run out are in Makkah, the rest (the move
+// by train included, since the night is spent there) in Madinah.
+func umrahDayProblem(rc *agent.RunContext, days []packagebuilder.PlanDay) string {
+	if rc.Request.Destination == nil || rc.Request.Destination.Code != "UMR" {
+		return ""
+	}
+	rc.Lock()
+	n := 0
+	for _, s := range rc.Stays {
+		if m := makkahNights.FindStringSubmatch(s.Name); m != nil {
+			n, _ = strconv.Atoi(m[1])
+			break
+		}
+	}
+	rc.Unlock()
+	if n == 0 || n >= rc.Request.Nights {
+		return ""
+	}
+	var wrong []string
+	for _, d := range days {
+		want := "Makkah"
+		if d.DayIndex >= n {
+			want = "Madinah"
+		}
+		if !strings.EqualFold(strings.TrimSpace(d.Area), want) {
+			wrong = append(wrong, fmt.Sprintf("day %d should be %s", d.DayIndex, want))
+		}
+	}
+	if len(wrong) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("The stays have %d nights in Makkah: days 0–%d have area \"Makkah\", day %d is the train to Madinah with area \"Madinah\" (the night is spent there), days %d–%d have area \"Madinah\". Fix: %s. Send all %d days again.",
+		n, n-1, n, n+1, rc.Request.Nights, strings.Join(wrong, ", "), rc.Request.Nights+1)
+}
+
+// cheaperWalk returns a hint when, for a traveller who cannot walk far, no
+// package fits the budget although the cheapest walkable offer seen was left
+// out. Once that offer is passed the rule is satisfied, so it cannot loop.
+func cheaperWalk(rc *agent.RunContext, chosen []uuid.UUID, pkgs []domain.Package) string {
+	if !needsWalk(rc.Request) {
+		return ""
+	}
+	for _, p := range pkgs {
+		if p.Feasibility == domain.FeasibilityFits {
+			return ""
+		}
+	}
+	rc.Lock()
+	defer rc.Unlock()
+	in := map[uuid.UUID]bool{}
+	for _, id := range chosen {
+		in[id] = true
+	}
+	var ok []domain.StayOffer
+	for _, s := range rc.Stays {
+		if s.DistanceToStationM != nil && *s.DistanceToStationM <= walkLimitM {
+			ok = append(ok, s)
+		}
+	}
+	if len(ok) == 0 {
+		return ""
+	}
+	sort.Slice(ok, func(i, j int) bool { return ok[i].PriceIDR < ok[j].PriceIDR })
+	if in[ok[0].ID] {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("No package fits the budget, but cheaper stays within the walk were left out. Build again with the same flights and day_plan_id, passing the cheapest of these and two others from the list (cheapest first): ")
+	for i, s := range ok {
+		if i == 6 {
+			break
+		}
+		if i > 0 {
+			b.WriteString("; ")
+		}
+		fmt.Fprintf(&b, "%s = %s (%d m)", s.ID, sanitize(s.Name, 90), *s.DistanceToStationM)
+	}
+	b.WriteString(".")
+	return b.String()
 }

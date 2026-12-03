@@ -5,6 +5,7 @@
 // API's numbers), the guided tour, and the conversation bar.
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -13,12 +14,19 @@ import { useLocale, useT } from "@/i18n";
 import { Orb } from "@/features/orb/Orb";
 import { useLaunchKora } from "@/features/orb/useLaunch";
 import { World } from "./engine/World";
+import { initialQuality, saveQuality, type Quality } from "./engine/quality";
+import { exploreHref, saveMode } from "./mode";
 import type { TimeOfDay } from "./engine/sky";
 import { Director } from "./director";
 import { useExplore, type CityId } from "./store";
 import { canListen, listen, stopSpeaking } from "./voice";
 import { WalkView } from "./WalkView";
 import { HotelRates, SupplierInfo } from "./HotelSupplier";
+import { DayPanel } from "./DayPanel";
+import { readPlan, resolvePlan } from "./dayplan";
+import { StreetButton, StreetPanel } from "./StreetView";
+import { PlacePhoto } from "./PlacePhoto";
+import { Spotlight } from "./Spotlight";
 
 const TIMES: TimeOfDay[] = ["dawn", "day", "dusk", "night"];
 
@@ -74,9 +82,16 @@ function Stage({ profile }: { profile: ExploreProfile }) {
   const [noGL, setNoGL] = useState(false);
   const loc = useRef(locale);
   loc.current = locale;
+  const quality = useExplore((s) => s.quality);
+  // The first visit picks from the graphics chip; a saved choice wins.
+  useEffect(() => {
+    if (!useExplore.getState().quality) useExplore.getState().set({ quality: initialQuality() });
+  }, []);
+  // Switching quality rebuilds the renderer; it reopens where you were.
+  const booted = useRef(false);
 
   useEffect(() => {
-    if (!host.current || !labels.current) return;
+    if (!host.current || !labels.current || !quality) return;
     if (!hasWebGL()) {
       setNoGL(true);
       return;
@@ -85,17 +100,30 @@ function Stage({ profile }: { profile: ExploreProfile }) {
     let w: World | null = null;
     let d: Director | null = null;
     let gone = false;
+    const again = booted.current;
+    booted.current = true;
+    setWorld(null);
+    setDirector(null);
     const want = (params.get("city") ?? "").toUpperCase();
     const hotel = params.get("hotel");
     const hotelHit = hotel ? profile.hotels.find((h) => h.name.toLowerCase() === hotel.toLowerCase()) : undefined;
     const placeHit = profile.places.find((p) => p.id === params.get("place"));
-    const city = (hotelHit?.city ?? placeHit?.city ?? (["MAK", "MED", "HJZ"].includes(want) ? want : "MED")) as CityId;
+    // A trip opened day by day starts in the city of its first shown day.
+    const plan = readPlan(params.get("plan"));
+    const planDay = Math.max(0, Number(params.get("day") ?? 0) || 0);
+    const planRoute = plan ? resolvePlan(plan, profile.places, profile.pois ?? [])[Math.min(planDay, plan.days.length - 1)] : undefined;
+    const planCity = planRoute ? (planRoute.transfer ? "HJZ" : planRoute.city) : undefined;
+    const city = again ? s.city : ((planCity ?? hotelHit?.city ?? placeHit?.city ?? (["MAK", "MED", "HJZ"].includes(want) ? want : "MED")) as CityId);
     const tm = params.get("time");
-    const time = (["dawn", "day", "dusk", "night"].includes(tm ?? "") ? tm : city === "MAK" ? "dusk" : city === "HJZ" ? "day" : "dawn") as TimeOfDay;
-    s.set({ time, history: [], speech: "", suggestions: [], handoff: null, card: null, tour: null, walk: null, building: true });
+    const time = again ? s.time : ((["dawn", "day", "dusk", "night"].includes(tm ?? "") ? tm : city === "MAK" ? "dusk" : city === "HJZ" ? "day" : "dawn") as TimeOfDay);
+    s.set({ time, history: [], speech: "", suggestions: [], handoff: null, card: null, tour: null, walk: null, building: true, day: null, street: null, streetPick: false });
     void (async () => {
       // WebGPU when the browser has it, WebGL2 otherwise (same shaders).
-      w = await World.create(host.current!, labels.current!, { onSelect: (id) => d?.select(id) });
+      w = await World.create(host.current!, labels.current!, {
+        onSelect: (id) => d?.select(id),
+        // Street view pick mode: the clicked spot, facing the camera heading.
+        onPick: (p) => useExplore.getState().set({ street: p, streetPick: false }),
+      }, quality);
       if (gone) {
         w.dispose();
         return;
@@ -103,12 +131,18 @@ function Stage({ profile }: { profile: ExploreProfile }) {
       w.setProfile(profile, loc.current);
       // Development only: lets visual checks (screenshots) place the camera.
       if (process.env.NODE_ENV !== "production") (window as unknown as { __world?: World }).__world = w;
-      d = new Director(w, profile, () => (loc.current === "id" ? "id" : "en"), { error: t.explore.error, tourCta: t.explore.tourCta });
+      d = new Director(w, profile, () => (loc.current === "id" ? "id" : "en"), {
+        error: t.explore.error,
+        tourCta: t.explore.tourCta,
+        day: { transfer: (a, b) => t.explore.day.transfer(a, b) },
+      });
       setWorld(w);
       setDirector(d);
       await d.openCity(city);
       const tour = params.get("tour");
-      if (hotelHit) d.select(hotelHit.id);
+      if (again) void d.command({ op: "city", city }, { quiet: true });
+      else if (plan) void d.openPlan(plan, planDay);
+      else if (hotelHit) d.select(hotelHit.id);
       else if (placeHit) d.select(placeHit.id);
       else if (tour && profile.tours.some((x) => x.id === tour)) void d.tour(tour);
       else void d.command({ op: "city", city });
@@ -119,11 +153,12 @@ function Stage({ profile }: { profile: ExploreProfile }) {
       w?.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile]);
+  }, [profile, quality]);
 
   useEffect(() => world?.setLocale(locale), [world, locale]);
 
-  const { walk, building } = useExplore(useShallow((s) => ({ walk: s.walk, building: s.building })));
+  const { walk, building, stage, streetPick } = useExplore(useShallow((s) => ({ walk: s.walk, building: s.building, stage: s.stage, streetPick: s.streetPick })));
+  useEffect(() => world?.setPicking(streetPick), [world, streetPick]);
   useEffect(() => {
     if (!world) return;
     if (walk) world.pause();
@@ -144,7 +179,10 @@ function Stage({ profile }: { profile: ExploreProfile }) {
           <TopHud director={director} world={world} profile={profile} />
           <InfoCard director={director} world={world} profile={profile} />
           <ActionCard director={director} world={world} profile={profile} />
-          <p className="pointer-events-none absolute bottom-1 right-3 z-10 text-[10px] text-white/45">© OpenStreetMap contributors · {world.backend}</p>
+          <DayPanel director={director} profile={profile} />
+          <Spotlight director={director} world={world} profile={profile} />
+          <StreetPanel />
+          <p className="pointer-events-none absolute bottom-1 right-3 z-10 text-[10px] text-white/45">© OpenStreetMap contributors · {world.backend} · {t.explore.quality[world.quality]}</p>
           <TourBar director={director} profile={profile} />
           <CompanionBar director={director} />
           <Credits profile={profile} />
@@ -155,7 +193,7 @@ function Stage({ profile }: { profile: ExploreProfile }) {
           <motion.div key="veil" className="absolute inset-0 z-30 grid place-items-center bg-night/80 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <div className="flex flex-col items-center gap-3">
               <Orb mode="thinking" size={64} />
-              <p className="text-sm text-white/70">{t.explore.loading}</p>
+              <p className="text-sm text-white/70">{(stage && t.explore.stages[stage]) || t.explore.loading}</p>
             </div>
           </motion.div>
         )}
@@ -196,8 +234,9 @@ function Bubble({ world }: { world: World }) {
         x = (W - bw) / 2;
         y = H - bh - (mobile ? 150 : 170);
       } else {
-        // Keep clear of the summary card on the right (lg screens).
-        const right = W >= 1024 && useExplore.getState().card ? W - 330 : W - 16;
+        // Keep clear of the panels on the right (summary card, day panel).
+        const st = useExplore.getState();
+        const right = st.spotlight && st.selected && W >= 1024 ? W - Math.min(600, W * 0.38) - 16 : st.day || st.street ? W - 380 : W >= 1024 && st.card ? W - 330 : W - 16;
         x = o.x + o.r + 14;
         y = o.y - bh / 2;
         if (x + bw > right) x = o.x - o.r - 14 - bw;
@@ -215,12 +254,12 @@ function Bubble({ world }: { world: World }) {
       <AnimatePresence>
         {show && (
           <motion.div
-            className="pointer-events-auto rounded-3xl border border-white/15 bg-night/80 p-4 shadow-[0_24px_60px_-20px_rgba(0,0,0,.7)] backdrop-blur-md"
+            className="pointer-events-auto rounded-[20px] border border-white/15 bg-night/80 p-4 shadow-[0_24px_60px_-20px_rgba(0,0,0,.7)] backdrop-blur-md"
             initial={{ opacity: 0, scale: 0.92 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
           >
-            <p className="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.18em] text-gold">
+            <p className="mb-1 flex items-center gap-2 font-mono text-[10.5px] font-medium uppercase tracking-[.16em] text-gold">
               {t.explore.kicker}
               {thinking && <span className="inline-flex gap-0.5"><Dot /><Dot d={0.15} /><Dot d={0.3} /></span>}
             </p>
@@ -234,7 +273,7 @@ function Bubble({ world }: { world: World }) {
             {handoff && (
               <button
                 onClick={() => launch(handoff.prompt)}
-                className="mt-3 inline-flex items-center gap-2 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white shadow-[0_10px_24px_-10px_var(--color-brand)] transition hover:bg-brand-deep"
+                className="mt-3 inline-flex items-center gap-2 rounded-full bg-paper px-4 py-2 text-sm font-medium text-ink transition hover:bg-white"
               >
                 {handoff.label} →
               </button>
@@ -255,7 +294,7 @@ function Dot({ d = 0 }: { d?: number }) {
 function TopHud({ director, world, profile }: { director: Director; world: World; profile: ExploreProfile }) {
   const t = useT();
   const { locale } = useLocale();
-  const s = useExplore(useShallow((x) => ({ city: x.city, time: x.time, hotels: x.hotels, labels: x.labels, voice: x.voice, ambient: x.ambient })));
+  const s = useExplore(useShallow((x) => ({ city: x.city, time: x.time, hotels: x.hotels, labels: x.labels, voice: x.voice, ambient: x.ambient, streetPick: x.streetPick, street: x.street })));
   const city = profile.cities.find((c) => c.id === s.city);
   const audio = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
@@ -275,7 +314,7 @@ function TopHud({ director, world, profile }: { director: Director; world: World
   }, [s.ambient, city?.ambient]);
   const order: CityId[] = ["MED", "MAK", "HJZ"];
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-[72px] z-20 flex flex-wrap items-start justify-between gap-2 px-3 md:px-6">
+    <div className="pointer-events-none absolute inset-x-0 top-[80px] z-20 flex flex-wrap items-start justify-between gap-2 px-3 md:px-6">
       <div className="pointer-events-auto flex rounded-full border border-white/15 bg-night/70 p-1 backdrop-blur-md">
         {order.map((id) => {
           const c = profile.cities.find((x) => x.id === id);
@@ -284,7 +323,7 @@ function TopHud({ director, world, profile }: { director: Director; world: World
             <button
               key={id}
               onClick={() => void director.command({ op: "city", city: id })}
-              className={`relative rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${s.city === id ? "text-night" : "text-white/80 hover:text-white"}`}
+              className={`relative rounded-full px-3.5 py-1.5 text-sm font-medium transition ${s.city === id ? "text-night" : "text-white/80 hover:text-white"}`}
             >
               {s.city === id && <motion.span layoutId="xcity" className="absolute inset-0 rounded-full bg-gold" />}
               <span className="relative">{locale === "id" ? c.name.id : c.name.en}</span>
@@ -293,9 +332,13 @@ function TopHud({ director, world, profile }: { director: Director; world: World
         })}
       </div>
       <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+        <Link href={exploreHref("lite")} onClick={() => saveMode("lite")} title={t.explore.mode.hint} className="rounded-full border border-white/15 bg-night/70 px-3 py-1.5 text-xs font-medium text-white/75 backdrop-blur-md transition hover:border-gold hover:text-white">
+          {t.explore.mode.lite}
+        </Link>
+        <QualitySwitch current={world.quality} />
         <div className="flex rounded-full border border-white/15 bg-night/70 p-1 backdrop-blur-md">
           {TIMES.map((tm) => (
-            <button key={tm} onClick={() => director.setTime(tm)} className={`rounded-full px-2.5 py-1 text-xs font-semibold transition ${s.time === tm ? "bg-white text-night" : "text-white/75 hover:text-white"}`}>
+            <button key={tm} onClick={() => director.setTime(tm)} className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${s.time === tm ? "bg-white text-night" : "text-white/75 hover:text-white"}`}>
               {t.explore.times[tm]}
             </button>
           ))}
@@ -303,15 +346,52 @@ function TopHud({ director, world, profile }: { director: Director; world: World
         <Toggle on={s.hotels} label={t.explore.hotels} onClick={() => { useExplore.getState().set({ hotels: !s.hotels }); world.setLayers({ hotels: !s.hotels }); }} />
         <Toggle on={s.labels} label={t.explore.labels} onClick={() => { useExplore.getState().set({ labels: !s.labels }); world.setLayers({ labels: !s.labels }); }} />
         {city?.ambient && <Toggle on={s.ambient} label={t.explore.sound} onClick={() => useExplore.getState().set({ ambient: !s.ambient })} />}
+        {s.city !== "HJZ" && (
+          <Toggle
+            on={s.streetPick || !!s.street}
+            label={t.explore.street.mode}
+            onClick={() => {
+              const st = useExplore.getState();
+              if (st.streetPick || st.street) st.set({ streetPick: false, street: null });
+              else st.set({ streetPick: true });
+            }}
+          />
+        )}
         <Toggle on={s.voice} label={s.voice ? t.explore.voiceOn : t.explore.voiceOff} onClick={() => { if (s.voice) stopSpeaking(); useExplore.getState().set({ voice: !s.voice }); }} />
       </div>
     </div>
   );
 }
 
+/** The 3D map's drawing quality only: full (a desktop graphics card) or
+ * lite (an ordinary laptop). The 2D journey is another route (mode.ts). */
+function QualitySwitch({ current }: { current: Quality }) {
+  const t = useT();
+  const pick = (q: Quality) => {
+    if (q === current) return;
+    saveQuality(q);
+    useExplore.getState().set({ quality: q });
+  };
+  return (
+    <div className="flex items-center rounded-full border border-white/15 bg-night/70 p-1 backdrop-blur-md" role="radiogroup" aria-label={t.explore.quality.label} title={t.explore.quality.hint}>
+      {(["lite", "full"] as const).map((q) => (
+        <button
+          key={q}
+          role="radio"
+          aria-checked={current === q}
+          onClick={() => pick(q)}
+          className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${current === q ? "bg-gold text-night" : "text-white/75 hover:text-white"}`}
+        >
+          {t.explore.quality[q]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Toggle({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
   return (
-    <button onClick={onClick} aria-pressed={on} className={`rounded-full border px-3 py-1.5 text-xs font-semibold backdrop-blur-md transition ${on ? "border-gold/60 bg-gold/20 text-white" : "border-white/15 bg-night/70 text-white/60 hover:text-white"}`}>
+    <button onClick={onClick} aria-pressed={on} className={`rounded-full border px-3 py-1.5 text-xs font-medium backdrop-blur-md transition ${on ? "border-gold/60 bg-gold/20 text-white" : "border-white/15 bg-night/70 text-white/60 hover:text-white"}`}>
       {label}
     </button>
   );
@@ -319,14 +399,14 @@ function Toggle({ on, label, onClick }: { on: boolean; label: string; onClick: (
 
 // ---------------------------------------------------------- info card ----
 
-const BTN = "rounded-full border border-white/20 px-3 py-1.5 text-xs font-semibold text-white transition hover:border-gold hover:bg-gold hover:text-night";
+const BTN = "rounded-full border border-white/20 px-3 py-1.5 text-xs font-medium text-white transition hover:border-gold hover:bg-gold hover:text-night";
 
 function InfoCard({ director, world, profile }: { director: Director; world: World; profile: ExploreProfile }) {
   const t = useT();
   const { locale } = useLocale();
   const launch = useLaunchKora();
-  const { selected, city, tour } = useExplore(useShallow((s) => ({ selected: s.selected, city: s.city, tour: s.tour })));
-  if (!selected || tour) return null;
+  const { selected, city, tour, spotlight } = useExplore(useShallow((s) => ({ selected: s.selected, city: s.city, tour: s.tour, spotlight: s.spotlight })));
+  if (!selected || tour || spotlight) return null;
   const place = profile.places.find((p) => p.id === selected);
   const hotel = profile.hotels.find((h) => h.id === selected);
   const poi = profile.pois.find((p) => p.id === selected);
@@ -335,8 +415,10 @@ function InfoCard({ director, world, profile }: { director: Director; world: Wor
   const cityName = c ? (locale === "id" ? c.name.id : c.name.en) : "";
   const L = (x: { en: string; id: string }) => (locale === "id" ? x.id : x.en);
   if (!place && !hotel && !poi && !bld) return null;
+  // Lite draws a disc around the main mosque; what lies beyond lives here.
+  const away = world.away(selected);
   const close = (
-    <button onClick={() => director.select(null)} className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full text-white/60 hover:bg-white/10 hover:text-white" aria-label={t.close}>
+    <button onClick={() => director.select(null)} className="absolute right-3 top-3 z-10 grid h-8 w-8 place-items-center rounded-full bg-night/40 text-white/80 backdrop-blur hover:bg-white/10 hover:text-white" aria-label={t.close}>
       ✕
     </button>
   );
@@ -347,20 +429,35 @@ function InfoCard({ director, world, profile }: { director: Director; world: Wor
   return (
     <motion.aside
       key={selected}
-      className="absolute left-3 top-[124px] z-20 hidden max-h-[calc(100vh-240px)] w-[350px] overflow-y-auto rounded-3xl border border-white/12 bg-night/75 p-5 shadow-2xl backdrop-blur-md md:block"
+      className="absolute left-3 top-[124px] z-20 hidden max-h-[calc(100vh-240px)] w-[350px] overflow-y-auto rounded-[20px] border border-white/12 bg-night/75 p-5 shadow-2xl backdrop-blur-md md:block"
       initial={{ opacity: 0, x: -16 }}
       animate={{ opacity: 1, x: 0 }}
     >
       {close}
+      {(place || hotel || poi) && <PlacePhoto key={selected} id={selected} profile={profile} onOpen={() => useExplore.getState().set({ spotlight: true })} />}
+      {away && (
+        <div className="mb-3 rounded-2xl border border-gold/35 bg-gold/10 px-3 py-2 text-[12px] leading-relaxed text-white/80">
+          {t.explore.quality.away((away.m / 1000).toLocaleString(locale === "id" ? "id-ID" : "en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 }))}
+          <button
+            className="mt-1.5 block font-medium text-gold underline-offset-2 hover:underline"
+            onClick={() => {
+              saveQuality("full");
+              useExplore.getState().set({ quality: "full" });
+            }}
+          >
+            {t.explore.quality.seeFull} →
+          </button>
+        </div>
+      )}
       {place && (
         <>
-          <p className="text-[11px] font-bold uppercase tracking-[.18em] text-gold">{t.explore.kinds[place.kind] ?? place.kind}</p>
-          <h2 className="mt-1 pr-8 font-display text-2xl font-semibold leading-tight">{L(place.name)}</h2>
+          <p className="font-mono text-[10.5px] font-medium uppercase tracking-[.16em] text-gold">{t.explore.kinds[place.kind] ?? place.kind}</p>
+          <h2 className="mt-1 pr-8 font-display text-[26px] font-normal tracking-[-0.02em] leading-tight">{L(place.name)}</h2>
           {place.arabic && <p className="font-arabic mt-1 text-lg text-white/70" dir="rtl">{place.arabic}</p>}
-          {place.approx && <p className="mt-2 inline-block rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-gold">{t.explore.approx}</p>}
+          {place.approx && <p className="mt-2 inline-block rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-gold">{t.explore.approx}</p>}
           <p className="mt-3 text-sm leading-relaxed text-white/85">{L(place.summary)}</p>
           <p className="mt-2 text-sm leading-relaxed text-white/65">{L(place.tip)}</p>
-          {place.facts?.map((f) => <p key={f.en} className="mt-2 text-xs font-semibold text-white/70">{L(f)}</p>)}
+          {place.facts?.map((f) => <p key={f.en} className="mt-2 text-xs font-medium text-white/70">{L(f)}</p>)}
           <div className="mt-4 flex flex-wrap gap-1.5">
             {place.walk && <button className={`${BTN} border-gold/60 bg-gold/20`} onClick={() => void director.command({ op: "walk", zone: place.walk })}>{t.explore.walk3d}</button>}
             {place.goto && <button className={BTN} onClick={() => void director.command({ op: "city", city: place.goto })}>{t.explore.openCity}</button>}
@@ -373,15 +470,15 @@ function InfoCard({ director, world, profile }: { director: Director; world: Wor
       )}
       {hotel && (
         <>
-          <p className="text-[11px] font-bold uppercase tracking-[.18em] text-gold">{t.explore.kinds.hotel}{hotel.area ? ` · ${hotel.area}` : ""}</p>
-          <h2 className="mt-1 pr-8 font-display text-2xl font-semibold leading-tight">{hotel.name}</h2>
+          <p className="font-mono text-[10.5px] font-medium uppercase tracking-[.16em] text-gold">{t.explore.kinds.hotel}{hotel.area ? ` · ${hotel.area}` : ""}</p>
+          <h2 className="mt-1 pr-8 font-display text-[26px] font-normal tracking-[-0.02em] leading-tight">{hotel.name}</h2>
           {hotel.name_ar && hotel.name_ar !== hotel.name && <p className="font-arabic mt-1 text-lg text-white/70" dir="rtl">{hotel.name_ar}</p>}
           <p className="mt-2 text-sm text-white/85">
             {hotel.stars ? `${"★".repeat(Math.round(hotel.stars))} ${t.explore.stars(hotel.stars)}` : t.explore.starsUnknown}
             {hotel.levels ? ` · ${t.explore.floors(hotel.levels)}` : ""}
             {hotel.rooms ? ` · ${t.explore.rooms(hotel.rooms)}` : ""}
           </p>
-          <p className="mt-1 text-sm font-semibold text-gold">
+          <p className="mt-1 text-sm font-medium text-gold">
             {t.explore.walkM(hotel.walk_m)}
             {hotel.estimated ? <span className="ml-1 font-normal text-white/55">({t.explore.estimate})</span> : null}
           </p>
@@ -394,7 +491,7 @@ function InfoCard({ director, world, profile }: { director: Director; world: Wor
             <button className={BTN} onClick={() => void director.command({ op: "radius", target: hotel.id, radius_m: 1000 })}>{t.explore.within1km}</button>
             <button className={BTN} onClick={() => void director.command({ op: "food", target: hotel.id, radius_m: 600 })}>{t.explore.eatNearby}</button>
             <button
-              className={`${BTN} border-brand bg-brand`}
+              className={`${BTN} border-paper bg-paper text-ink`}
               onClick={() =>
                 launch(
                   locale === "id"
@@ -411,8 +508,8 @@ function InfoCard({ director, world, profile }: { director: Director; world: Wor
       )}
       {poi && (
         <>
-          <p className="text-[11px] font-bold uppercase tracking-[.18em] text-gold">{t.explore.kinds[poi.kind] ?? poi.kind}</p>
-          <h2 className="mt-1 pr-8 font-display text-2xl font-semibold leading-tight">{poi.name.en || poi.name.ar || t.explore.kinds[poi.kind]}</h2>
+          <p className="font-mono text-[10.5px] font-medium uppercase tracking-[.16em] text-gold">{t.explore.kinds[poi.kind] ?? poi.kind}</p>
+          <h2 className="mt-1 pr-8 font-display text-[26px] font-normal tracking-[-0.02em] leading-tight">{poi.name.en || poi.name.ar || t.explore.kinds[poi.kind]}</h2>
           {poi.name.ar && poi.name.ar !== poi.name.en && <p className="font-arabic mt-1 text-lg text-white/70" dir="rtl">{poi.name.ar}</p>}
           {poi.food && (
             <div className="mt-3 rounded-2xl bg-white/5 p-3">
@@ -421,8 +518,8 @@ function InfoCard({ director, world, profile }: { director: Director; world: Wor
               {poi.price && (
                 <>
                   <p className="mt-2 text-[11px] font-bold uppercase tracking-wider text-white/50">{t.explore.priceEst}</p>
-                  <p className="mt-0.5 font-display text-xl font-semibold">SAR {poi.price[0]}–{poi.price[1]} <span className="text-xs font-normal text-white/60">{t.explore.perPerson}</span></p>
-                  {poi.price_band && <span className="mt-1 inline-block rounded-full bg-gold/20 px-2 py-0.5 text-[11px] font-semibold text-gold">{t.explore.bands[poi.price_band]}</span>}
+                  <p className="mt-0.5 font-display text-xl font-normal">SAR {poi.price[0]}–{poi.price[1]} <span className="text-xs font-normal text-white/60">{t.explore.perPerson}</span></p>
+                  {poi.price_band && <span className="mt-1 inline-block rounded-full bg-gold/20 px-2 py-0.5 text-[11px] font-medium text-gold">{t.explore.bands[poi.price_band]}</span>}
                 </>
               )}
             </div>
@@ -440,11 +537,21 @@ function InfoCard({ director, world, profile }: { director: Director; world: Wor
       )}
       {bld && (
         <>
-          <p className="text-[11px] font-bold uppercase tracking-[.18em] text-gold">{t.explore.building}</p>
-          <h2 className="mt-1 pr-8 font-display text-2xl font-semibold leading-tight">{t.explore.bkinds[bld.kind] ?? bld.kind}</h2>
+          <p className="font-mono text-[10.5px] font-medium uppercase tracking-[.16em] text-gold">{t.explore.building}</p>
+          <h2 className="mt-1 pr-8 font-display text-[26px] font-normal tracking-[-0.02em] leading-tight">{t.explore.bkinds[bld.kind] ?? bld.kind}</h2>
           <p className="mt-2 text-sm text-white/80">{t.explore.height(Math.round(bld.height))}</p>
           <p className="mt-3 rounded-2xl bg-white/5 px-3 py-2 text-[11px] leading-relaxed text-white/55">{bld.inferred ? t.explore.inferred : t.explore.osmBuilding}</p>
         </>
+      )}
+      {city !== "HJZ" && (
+        // Proof it exists: the same spot in real street photos.
+        <div className="mt-3 border-t border-white/10 pt-3">
+          <StreetButton
+            world={world}
+            id={selected}
+            name={place ? L(place.name) : (hotel?.name ?? (poi ? poi.name.en || poi.name.ar : bld ? t.explore.bkinds[bld.kind] : undefined))}
+          />
+        </div>
       )}
     </motion.aside>
   );
@@ -455,8 +562,8 @@ function InfoCard({ director, world, profile }: { director: Director; world: Wor
 function ActionCard({ director, world, profile }: { director: Director; world: World; profile: ExploreProfile }) {
   const t = useT();
   const { locale } = useLocale();
-  const { card, tour } = useExplore(useShallow((s) => ({ card: s.card, tour: s.tour })));
-  if (!card || tour) return null;
+  const { card, tour, day, street } = useExplore(useShallow((s) => ({ card: s.card, tour: s.tour, day: s.day, street: s.street })));
+  if (!card || tour || day || street) return null;
   const close = () => {
     world.clearOverlays();
     useExplore.getState().set({ card: null });
@@ -464,7 +571,7 @@ function ActionCard({ director, world, profile }: { director: Director; world: W
   return (
     <motion.aside
       key={`${card.type}:${card.target ?? card.from?.id ?? card.center?.id ?? ""}:${(card.ids ?? []).length}`}
-      className="absolute right-3 top-[124px] z-20 hidden max-h-[calc(100vh-240px)] w-[310px] overflow-y-auto rounded-3xl border border-white/12 bg-night/75 p-5 shadow-2xl backdrop-blur-md lg:block"
+      className="absolute right-3 top-[124px] z-20 hidden max-h-[calc(100vh-240px)] w-[310px] overflow-y-auto rounded-[20px] border border-white/12 bg-night/75 p-5 shadow-2xl backdrop-blur-md lg:block"
       initial={{ opacity: 0, x: 16 }}
       animate={{ opacity: 1, x: 0 }}
     >
@@ -474,8 +581,8 @@ function ActionCard({ director, world, profile }: { director: Director; world: W
       {card.type === "route" && card.from && card.to && <RouteFacts a={card} locale={locale} />}
       {card.type === "radius" && card.center && (
         <>
-          <p className="pr-6 text-[11px] font-bold uppercase tracking-[.18em] text-gold">{t.explore.radiusTitle(fmtM(card.radius_m ?? 0, locale), card.center.name)}</p>
-          <p className={`mt-3 text-sm font-semibold ${card.mosque_inside ? "text-[#2bd4a4]" : "text-white/70"}`}>{card.mosque_inside ? `✓ ${t.explore.mosqueIn}` : t.explore.mosqueOut}</p>
+          <p className="pr-6 font-mono text-[10.5px] font-medium uppercase tracking-[.16em] text-gold">{t.explore.radiusTitle(fmtM(card.radius_m ?? 0, locale), card.center.name)}</p>
+          <p className={`mt-3 text-sm font-medium ${card.mosque_inside ? "text-[#8fd3b4]" : "text-white/70"}`}>{card.mosque_inside ? `✓ ${t.explore.mosqueIn}` : t.explore.mosqueOut}</p>
           <p className="mt-1 text-sm text-white/70">
             {t.explore.hotelsIn((card.inside ?? []).filter((n) => n.kind === "hotel").length)} · {t.explore.foodIn((card.inside ?? []).filter((n) => FOOD.has(n.kind)).length)}
           </p>
@@ -493,7 +600,7 @@ function ActionCard({ director, world, profile }: { director: Director; world: W
       )}
       {(card.type === "hotels" || card.type === "pois") && (
         <>
-          <p className="pr-6 text-[11px] font-bold uppercase tracking-[.18em] text-gold">{card.label || t.explore.hotelsMarked((card.ids ?? []).length)}</p>
+          <p className="pr-6 font-mono text-[10.5px] font-medium uppercase tracking-[.16em] text-gold">{card.label || t.explore.hotelsMarked((card.ids ?? []).length)}</p>
           {card.type === "pois" && <p className="mt-1 text-[11px] text-white/50">{t.explore.priceNote}</p>}
           <ul className="mt-3 space-y-1 text-sm">
             {(card.ids ?? []).map((id) => {
@@ -502,7 +609,7 @@ function ActionCard({ director, world, profile }: { director: Director; world: W
               return (
                 <li key={id}>
                   <button onClick={() => director.select(id)} className="w-full rounded-xl px-2 py-1.5 text-left hover:bg-white/10">
-                    <span className="block truncate font-semibold">{h?.name ?? p?.name.en ?? p?.name.ar ?? id}</span>
+                    <span className="block truncate font-medium">{h?.name ?? p?.name.en ?? p?.name.ar ?? id}</span>
                     <span className="block truncate text-xs text-white/60">
                       {h ? `${h.stars ? `★${h.stars} · ` : ""}${t.explore.walkM(h.walk_m)}${h.supplier ? " · ETG" : ""}` : p?.food ? `${L2(locale, p.food)}${p.price ? ` · SAR ${p.price[0]}–${p.price[1]}` : ""}` : ""}
                     </span>
@@ -525,14 +632,14 @@ function RouteFacts({ a, locale }: { a: ExploreAction; locale: string }) {
   const t = useT();
   return (
     <>
-      <p className="text-[11px] font-bold uppercase tracking-[.18em] text-gold">{t.explore.modes[a.mode ?? "walk"]}</p>
-      <p className="mt-2 pr-6 text-sm font-semibold leading-snug">
+      <p className="font-mono text-[10.5px] font-medium uppercase tracking-[.16em] text-gold">{t.explore.modes[a.mode ?? "walk"]}</p>
+      <p className="mt-2 pr-6 text-sm font-medium leading-snug">
         {a.from!.name} <span className="text-gold">→</span> {a.to!.name}
       </p>
       <div className="mt-3 flex items-end gap-4">
-        <p className="font-display text-3xl font-semibold">{fmtM(a.distance_m ?? 0, locale)}</p>
+        <p className="font-display text-[34px] font-normal tracking-[-0.02em]">{fmtM(a.distance_m ?? 0, locale)}</p>
         <div className="pb-1">
-          <p className="text-lg font-semibold">{t.explore.minutes(a.minutes ?? 0)}</p>
+          <p className="text-lg font-medium">{t.explore.minutes(a.minutes ?? 0)}</p>
           {a.slow_minutes ? <p className="text-xs text-white/60">{t.explore.slow(a.slow_minutes)}</p> : null}
         </div>
       </div>
@@ -563,8 +670,8 @@ function TourBar({ director, profile }: { director: Director; profile: ExplorePr
           >
             <span className="text-xs font-bold uppercase tracking-[.16em] text-gold">{locale === "id" ? tr.title.id : tr.title.en}</span>
             <span className="text-xs text-white/60">{t.explore.tourStep(tour.step, tour.total)}</span>
-            <button onClick={() => director.nextStep()} className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold hover:bg-white/20">→</button>
-            <button onClick={() => director.stopTour()} className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold hover:bg-white/20">{t.explore.tourSkip}</button>
+            <button onClick={() => director.nextStep()} className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium hover:bg-white/20">→</button>
+            <button onClick={() => director.stopTour()} className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium hover:bg-white/20">{t.explore.tourSkip}</button>
           </motion.div>
         </>
       )}
@@ -601,7 +708,7 @@ function CompanionBar({ director }: { director: Director }) {
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: i * 0.06 }}
                   onClick={() => (s.command ? void director.command(s.command) : s.message && send(s.message))}
-                  className="rounded-full border border-gold/40 bg-night/75 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition hover:border-gold hover:bg-gold hover:text-night"
+                  className="rounded-full border border-gold/40 bg-night/75 px-3.5 py-1.5 text-xs font-medium text-white backdrop-blur-md transition hover:border-gold hover:bg-gold hover:text-night"
                 >
                   {s.label}
                 </motion.button>
@@ -639,7 +746,7 @@ function CompanionBar({ director }: { director: Director }) {
                 stopSpeaking();
                 stop.current = listen(locale, (s) => send(s), () => setHearing(false));
               }}
-              className={`grid h-10 w-10 place-items-center rounded-full transition ${hearing ? "bg-brand text-white" : "text-white/70 hover:bg-white/10"}`}
+              className={`grid h-10 w-10 place-items-center rounded-full transition ${hearing ? "bg-gold text-night" : "text-white/70 hover:bg-white/10"}`}
             >
               <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
                 <rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5" fill="currentColor" />
@@ -647,7 +754,7 @@ function CompanionBar({ director }: { director: Director }) {
               </svg>
             </button>
           )}
-          <button type="submit" disabled={thinking || !text.trim()} className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-deep disabled:opacity-40">
+          <button type="submit" disabled={thinking || !text.trim()} className="rounded-full bg-paper px-5 py-2 text-sm font-medium text-ink transition hover:bg-white disabled:opacity-40">
             {t.explore.send}
           </button>
         </form>
@@ -671,8 +778,8 @@ function Credits({ profile }: { profile: ExploreProfile }) {
       <AnimatePresence>
         {open && (
           <motion.div className="absolute inset-0 z-40 grid place-items-center bg-black/60 p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)}>
-            <div className="max-w-lg rounded-3xl border border-white/15 bg-night p-6 text-sm leading-relaxed text-white/80" onClick={(e) => e.stopPropagation()}>
-              <h2 className="font-display text-2xl font-semibold text-white">{t.explore.credits}</h2>
+            <div className="max-w-lg rounded-[20px] border border-white/15 bg-night p-6 text-sm leading-relaxed text-white/80" onClick={(e) => e.stopPropagation()}>
+              <h2 className="font-display text-[26px] font-normal tracking-[-0.02em] text-white">{t.explore.credits}</h2>
               <p className="mt-3">{t.explore.mapCredit}</p>
               <p className="mt-3">{t.explore.osmCredit}</p>
               {profile.cities.filter((c) => c.ambient).map((c) => (
@@ -684,7 +791,7 @@ function Credits({ profile }: { profile: ExploreProfile }) {
                   <a href={w.source} target="_blank" rel="noopener noreferrer" className="text-gold underline">YouTube ↗</a>
                 </p>
               ))}
-              <button onClick={() => setOpen(false)} className="mt-5 rounded-full bg-white/10 px-4 py-2 font-semibold text-white hover:bg-white/20">{t.close}</button>
+              <button onClick={() => setOpen(false)} className="mt-5 rounded-full bg-white/10 px-4 py-2 font-medium text-white hover:bg-white/20">{t.close}</button>
             </div>
           </motion.div>
         )}

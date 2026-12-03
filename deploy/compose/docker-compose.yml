@@ -54,7 +54,7 @@ services:
     build:
       context: ../..
       dockerfile: deploy/docker/web.Dockerfile
-      args: { NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:-http://localhost:8080}", NEXT_PUBLIC_MARKET: "${MARKET:-saudi}" }
+      args: { NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:-http://localhost:8080}", NEXT_PUBLIC_MARKET: "${MARKET:-saudi}", NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY: "${NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY:-}" }
     restart: unless-stopped
     depends_on: [api]
     ports: ["${BIND_ADDR:-127.0.0.1}:3000:3000"]

@@ -10,28 +10,28 @@ type Day = Schemas["PackageDay"];
 export function Timeline({ days, items }: { days: Day[]; items: PackageItem[] }) {
   const t = useT();
   return (
-    <ol className="relative space-y-4 before:absolute before:bottom-3 before:left-[19px] before:top-3 before:w-0.5 before:bg-gradient-to-b before:from-brand before:via-gold before:to-indigo">
+    <ol className="border-t border-line">
       {days.map((d, i) => {
         const dayItems = items.filter((x) => x.day_index === d.day_index);
         return (
-          <motion.li key={d.day_index} className="relative flex gap-4" initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05 }}>
-            <span className="relative z-10 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-night font-display font-semibold text-white">{d.day_index + 1}</span>
-            <div className="min-w-0 flex-1 rounded-2xl border border-line bg-card p-4">
-              <p className="text-[11px] font-bold uppercase tracking-[.16em] text-muted">
+          <motion.li key={d.day_index} className="grid grid-cols-[56px_minmax(0,1fr)] gap-4 border-b border-line py-6" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
+            <p className="font-display text-[32px] leading-none tnum">{String(d.day_index + 1).padStart(2, "0")}</p>
+            <div className="min-w-0">
+              <p className="font-mono text-[10.5px] uppercase tracking-[.14em] text-brass">
                 {t.day(d.day_index + 1)}
                 {d.date ? ` · ${dayDate(d.date)}` : ""}
                 {d.area ? ` · ${d.area}` : ""}
               </p>
-              <h3 className="mt-0.5 font-display text-lg font-semibold">{d.title}</h3>
-              {d.summary && <p className="text-sm text-muted">{d.summary}</p>}
+              <h3 className="mt-1.5 font-display text-[20px] leading-tight tracking-[-0.015em]">{d.title}</h3>
+              {d.summary && <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{d.summary}</p>}
               {dayItems.length > 0 && (
-                <ul className="mt-2 space-y-1 border-t border-dashed border-line pt-2 text-sm">
+                <ul className="mt-3 space-y-1.5 border-t border-dashed border-ink/15 pt-3 text-[13.5px]">
                   {dayItems.map((x) => (
-                    <li key={x.id} className="flex items-center justify-between gap-2">
+                    <li key={x.id} className="flex items-center justify-between gap-3">
                       <span className="min-w-0 truncate">{x.title}</span>
-                      <span className="flex shrink-0 items-center gap-1.5 tabular-nums text-muted">
+                      <span className="flex shrink-0 items-center gap-2 tnum text-muted">
                         {money(x.amount_idr)}
-                        <Badge tone={x.price_kind === "live" ? "live" : "est"}>{x.price_kind === "live" ? "LIVE" : "EST"}</Badge>
+                        <Badge tone={x.price_kind === "live" ? "live" : "est"}>{x.price_kind === "live" ? "Live" : "Est"}</Badge>
                       </span>
                     </li>
                   ))}

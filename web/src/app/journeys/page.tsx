@@ -2,8 +2,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { useT } from "@/i18n";
-import { Kicker, Reveal } from "@/components/ui";
-import { Scene } from "@/components/scene/Scene";
+import { PageHero } from "@/components/scene/PageHero";
 import { JourneyCard } from "@/features/journeys/JourneyCard";
 import { useJourneys } from "@/features/journeys/useJourneys";
 import { useLaunchKora } from "@/features/orb/useLaunch";
@@ -32,31 +31,24 @@ export default function JourneysPage() {
   );
   return (
     <>
-      <section className="relative h-[62vh] min-h-[460px] overflow-hidden bg-night text-white">
-        <Scene variant={scenes.journeys} time="dawn" petals />
-        <div className="absolute inset-0 bg-gradient-to-b from-night/40 via-transparent to-paper" />
-        <div className="relative mx-auto flex h-full max-w-7xl flex-col justify-center px-4 pt-16 md:px-8">
-          <Reveal>
-            <Kicker light>{t.journey.listKicker}</Kicker>
-            <h1 className="max-w-3xl font-display text-[clamp(2.6rem,6.5vw,5.5rem)] font-semibold leading-[.95]">{t.journey.listTitle}</h1>
-            <p className="mt-5 max-w-xl text-white/80">{t.journey.listBody}</p>
-          </Reveal>
-        </div>
-      </section>
-      <section className="grain bg-paper pb-28">
-        <div className="mx-auto max-w-7xl px-4 md:px-8">
-          <div className="sticky top-16 z-20 -mx-4 mb-8 flex gap-2 overflow-x-auto px-4 py-4 no-scrollbar md:mx-0 md:px-0">
+      <PageHero variant={scenes.journeys} time="night" kicker={t.journey.listKicker} title={t.journey.listTitle} body={t.journey.listBody} />
+      <section className="grain bg-paper pb-36">
+        <div className="glass sticky top-[68px] z-20 border-b border-line">
+          <div className="no-scrollbar mx-auto flex max-w-[88rem] items-center gap-8 overflow-x-auto px-5 md:px-10" role="tablist" aria-label={t.journey.listKicker}>
             {filters.map((x) => (
-              <button key={x} onClick={() => setF(x)} className={`relative shrink-0 rounded-full px-5 py-2 text-sm font-semibold transition ${f === x ? "text-white" : "bg-card text-ink shadow-sm hover:bg-paper-deep"}`}>
-                {f === x && <motion.span layoutId="journey-filter" className="absolute inset-0 rounded-full bg-ink" transition={{ type: "spring", damping: 28, stiffness: 380 }} />}
-                <span className="relative">{x === "all" ? t.journey.all : names[x]}</span>
+              <button key={x} role="tab" aria-selected={f === x} onClick={() => setF(x)} className={`relative shrink-0 py-4 text-[14px] font-medium transition ${f === x ? "text-ink" : "text-muted hover:text-ink"}`}>
+                {x === "all" ? t.journey.all : names[x]}
+                <span className="ml-1.5 font-mono text-[10px] text-muted">{x === "all" ? journeys.length : journeys.filter((j) => j.code === x).length}</span>
+                {f === x && <motion.span layoutId="journey-filter" className="absolute inset-x-0 bottom-0 h-px bg-ink" transition={{ type: "spring", damping: 30, stiffness: 380 }} />}
               </button>
             ))}
           </div>
-          <motion.div layout className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        </div>
+        <div className="mx-auto max-w-[88rem] px-5 pt-16 md:px-10">
+          <motion.div layout className="grid gap-x-8 gap-y-16 sm:grid-cols-2 lg:grid-cols-3">
             <AnimatePresence mode="popLayout">
               {list.map((j, i) => (
-                <motion.div key={j.slug} layout initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.94 }} transition={{ duration: 0.35 }}>
+                <motion.div key={j.slug} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
                   <JourneyCard j={j} index={i} />
                 </motion.div>
               ))}

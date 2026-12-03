@@ -20,6 +20,7 @@ import (
 	"github.com/koraai/koraai/internal/conversation"
 	"github.com/koraai/koraai/internal/explore"
 	"github.com/koraai/koraai/internal/packages"
+	"github.com/koraai/koraai/internal/ports"
 	"github.com/koraai/koraai/internal/reminder"
 	"github.com/koraai/koraai/internal/store/postgres"
 	"github.com/koraai/koraai/internal/store/redis"
@@ -36,6 +37,7 @@ type API struct {
 	Reminders *reminder.Service
 	Account   *account.Service
 	Explore   *explore.Service // nil outside the Saudi market
+	Decider   ports.Decider    // JEV, for the page's system-1 intent; nil → planner
 	Limiter   *usage.Limiter
 	Redis     *redis.Client // SSE fan-out; nil → polling
 	Ready     func(r *http.Request) error

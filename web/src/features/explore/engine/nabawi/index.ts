@@ -121,7 +121,9 @@ function band(x: N, a: number, b: number): N {
   return step(a, x).mul(float(1).sub(step(b, x)));
 }
 
-export function buildNabawi(s: NabawiSite, u: Shared): NabawiModel {
+/** `crowd`: how many pilgrims walk the piazza (0 leaves them out; the
+ * lite drawing quality does). */
+export function buildNabawi(s: NabawiSite, u: Shared, opts: { crowd?: number } = {}): NabawiModel {
   const group = new THREE.Group();
   const y = s.y;
   const roofY = y + s.roof;
@@ -364,8 +366,9 @@ export function buildNabawi(s: NabawiSite, u: Shared): NabawiModel {
   // ---- umbrellas
   const umbrellas = buildUmbrellas(s.umbrellas, y, u);
   group.add(umbrellas.group);
-  const crowd = buildCrowd(s, u);
-  group.add(crowd.mesh);
+  const people = opts.crowd ?? 3200;
+  const crowd = people > 0 ? buildCrowd(s, u, people) : null;
+  if (crowd) group.add(crowd.mesh);
 
   group.traverse((ob) => {
     if (!ob.userData.id) ob.userData.id = "nabawi";
@@ -386,7 +389,7 @@ export function buildNabawi(s: NabawiSite, u: Shared): NabawiModel {
     },
     dispose: () => {
       umbrellas.dispose();
-      crowd.dispose();
+      crowd?.dispose();
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
     },

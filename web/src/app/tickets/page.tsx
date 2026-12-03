@@ -9,8 +9,8 @@ import { scenes } from "@/lib/market";
 import { money, rupiah } from "@/lib/format";
 import { useReplayWorkspace } from "@/lib/workspace/replay";
 import { useT } from "@/i18n";
-import { Badge, Kicker, Reveal, Tabs } from "@/components/ui";
-import { Scene } from "@/components/scene/Scene";
+import { Arrow, Badge, Kicker, Reveal, Tabs, buttonClass } from "@/components/ui";
+import { PageHero } from "@/components/scene/PageHero";
 import { useLaunchKora } from "@/features/orb/useLaunch";
 import { useTimedNudge } from "@/features/orb/useNudge";
 import { FlightTicket, StayTicket } from "@/features/tickets/Tickets";
@@ -38,29 +38,17 @@ export default function TicketsPage() {
 
   return (
     <>
-      <section className="relative h-[56vh] min-h-[420px] overflow-hidden bg-night text-white">
-        <Scene variant={scenes.tickets} time="night" />
-        <div className="absolute inset-0 bg-gradient-to-b from-night/30 via-night/20 to-paper" />
-        <div className="relative mx-auto flex h-full max-w-7xl flex-col justify-center px-4 pt-16 md:px-8">
-          <Reveal>
-            <Kicker light>{t.tickets.kicker}</Kicker>
-            <h1 className="font-display text-[clamp(2.6rem,6.5vw,5.5rem)] font-semibold leading-[.95]">{t.tickets.title}</h1>
-            <p className="mt-5 max-w-2xl text-white/80">{t.tickets.body}</p>
-          </Reveal>
-        </div>
-      </section>
+      <PageHero variant={scenes.tickets} time="dusk" kicker={t.tickets.kicker} title={t.tickets.title} body={t.tickets.body} height="short" />
 
-      <section className="grain bg-paper pb-28">
-        <div className="mx-auto max-w-6xl px-4 md:px-8">
+      <section className="grain bg-paper pb-36 pt-16 md:pt-20">
+        <div className="mx-auto max-w-[88rem] px-5 md:px-10">
           <FromLatestTrip />
-          <div className="mx-auto mb-8 max-w-sm">
-            <Tabs<Tab> value={tab} onChange={setTab} tabs={[{ id: "flights", label: `✈ ${t.tickets.flights}` }, { id: "stays", label: `🏨 ${t.tickets.stays}` }]} />
-          </div>
+          <Tabs<Tab> value={tab} onChange={setTab} tabs={[{ id: "flights", label: t.tickets.flights }, { id: "stays", label: t.tickets.stays }]} className="mb-10" />
           <AnimatePresence mode="wait">
             {tab === "flights" ? (
-              <motion.div key="f" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }}>
-                <p className="mb-5 text-center text-sm text-muted">{t.tickets.note}</p>
-                <div className="grid gap-4 lg:grid-cols-2">
+              <motion.div key="f" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -14 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}>
+                <p className="mb-8 max-w-2xl text-[14px] leading-relaxed text-muted">{t.tickets.note}</p>
+                <div className="grid gap-5 lg:grid-cols-2">
                   {sampleFlights.map((f, i) => (
                     <FlightTicket
                       key={f.code}
@@ -84,15 +72,20 @@ export default function TicketsPage() {
                 </div>
               </motion.div>
             ) : (
-              <motion.div key="s" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }}>
-                <div className="mb-6 flex flex-wrap justify-center gap-2">
+              <motion.div key="s" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -14 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}>
+                <div className="mb-8 flex flex-wrap gap-2">
                   {["all", ...stayCities].map((c) => (
-                    <button key={c} onClick={() => setCity(c)} className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${city === c ? "bg-ink text-paper" : "bg-card text-ink shadow-sm hover:bg-paper-deep"}`}>
+                    <button
+                      key={c}
+                      onClick={() => setCity(c)}
+                      aria-pressed={city === c}
+                      className={`rounded-full border px-4 py-1.5 text-[13px] font-medium transition ${city === c ? "border-ink bg-ink text-paper" : "border-ink/15 text-ink hover:border-ink/50"}`}
+                    >
                       {c === "all" ? t.tickets.all : cityLabel[c]}
                     </button>
                   ))}
                 </div>
-                <motion.div layout className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <motion.div layout className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                   {stays.map((s, i) => (
                     <motion.div key={s.name} layout>
                       <StayTicket
@@ -130,19 +123,19 @@ function FromLatestTrip() {
   const stays = ws?.stays.items ?? [];
   if (!first || (flights.length === 0 && stays.length === 0)) return null;
   return (
-    <Reveal className="-mt-20 mb-16">
-      <div className="relative rounded-[32px] border border-line bg-card p-5 shadow-[0_40px_80px_-40px_rgba(40,25,10,.45)] md:p-8">
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <Reveal className="mb-20">
+      <div className="relative rounded-[22px] border border-line bg-paper-deep/60 p-6 md:p-10">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-6">
           <div>
             <Kicker>{t.tickets.fromYourTrip}</Kicker>
-            <h2 className="font-display text-3xl font-semibold">{conv.data?.title ?? first.title ?? t.untitled}</h2>
-            <p className="mt-1 text-sm text-muted">{t.tickets.fromYourTripBody}</p>
+            <h2 className="font-display text-[34px] leading-tight tracking-[-0.025em]">{conv.data?.title ?? first.title ?? t.untitled}</h2>
+            <p className="mt-2 text-[14px] text-muted">{t.tickets.fromYourTripBody}</p>
           </div>
-          <Link href={`/c/${first.id}`} className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper transition hover:bg-brand">
-            {t.tickets.openTrip} →
+          <Link href={`/c/${first.id}`} className={buttonClass("primary")}>
+            {t.tickets.openTrip} <Arrow />
           </Link>
         </div>
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-5 lg:grid-cols-2">
           {flights.slice(0, 4).map((c, i) => (
             <FlightCardTicket key={c.id} c={c} index={i} />
           ))}

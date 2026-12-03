@@ -3,8 +3,11 @@ package sandbox
 // The Saudi market of the sandbox: round trips from any origin airport in
 // reference.Origins to Jeddah and Madinah, and hotels in Makkah, Madinah and
 // Jeddah. Prices follow distance, carrier type, the Islamic calendar
-// (Ramadan, the Hajj pause) and school holidays. Every hotel name is
-// invented; none is a real property.
+// (Ramadan, the Hajj pause) and school holidays. Most hotel names are
+// invented; the Niyvaru partner hotels (partnerClass) are the real
+// properties the web shows with photos and walking minutes
+// (web/src/features/lite/pack/stays.ts, same names). Their prices here are
+// simulated like every other sandbox price.
 
 import (
 	"fmt"
@@ -272,6 +275,60 @@ type saudiHotel struct {
 	note       string
 }
 
+// partnerClass marks the Niyvaru partner hotels by name: "luxury" or
+// "upscale" pairs a partner with a partner of the same class in the other
+// city.
+var partnerClass = map[string]string{}
+
+// niyvaru is a partner hotel row (distances from the map, as the web pack).
+func niyvaru(name, area string, stars int, rating float64, distM int, nightlySAR int64, class, note string) saudiHotel {
+	partnerClass[name] = class
+	return saudiHotel{name: name, area: area, stars: stars, rating: rating, distM: distM, nightlySAR: nightlySAR, note: note}
+}
+
+// Niyvaru's partner hotels, appended to the invented ones below.
+var niyvaruHotels = map[string][]saudiHotel{
+	"MAK": {
+		niyvaru("Raffles Makkah Palace", "Clock Tower", 5, 9.5, 230, 3400, "luxury", "Lobby opens onto the Haram's south plaza; all suites"),
+		niyvaru("Fairmont Makkah Clock Royal Tower", "Clock Tower", 5, 9.2, 400, 1850, "luxury", "Inside the Clock Tower, on the Haram plaza"),
+		niyvaru("Dar Al Tawhid InterContinental", "Clock Tower", 5, 9.1, 180, 1450, "luxury", "About three minutes on foot to the mosque"),
+		niyvaru("Conrad Makkah", "Jabal Omar", 5, 9.1, 370, 1550, "luxury", "Jabal Omar, a short walk to the west gates"),
+		niyvaru("Jumeirah Jabal Omar Makkah", "Jabal Omar", 5, 9.0, 400, 1650, "luxury", "Jabal Omar, quiet floors above the walkways"),
+		niyvaru("Swissôtel Makkah", "Clock Tower", 5, 8.9, 390, 1250, "upscale", "Haram plaza at the door, mall below"),
+		niyvaru("Swissôtel Al Maqam Makkah", "Clock Tower", 5, 8.8, 340, 1150, "upscale", "Haram plaza at the door; connecting family rooms"),
+		niyvaru("Pullman ZamZam Makkah", "Clock Tower", 5, 8.7, 360, 1080, "upscale", "Haram plaza at the door"),
+		niyvaru("Mövenpick Hajar Tower Makkah", "Clock Tower", 5, 8.7, 380, 1050, "upscale", "Haram plaza at the door"),
+		niyvaru("Al Marwa Rayhaan by Rotana", "Clock Tower", 5, 8.6, 260, 920, "upscale", "Close to the Marwa side of the mosque"),
+		niyvaru("Hilton Suites Makkah", "Ibrahim Al Khalil", 5, 8.6, 350, 980, "upscale", "Suites a few minutes from the west gates"),
+		niyvaru("Jabal Omar Hyatt Regency Makkah", "Jabal Omar", 5, 8.7, 320, 900, "upscale", "Jabal Omar, covered walk to the mosque"),
+		niyvaru("Jabal Omar Marriott Makkah", "Jabal Omar", 5, 8.5, 700, 850, "upscale", "Jabal Omar, around ten minutes' walk"),
+		niyvaru("Sheraton Makkah Jabal Al Kaaba", "Jabal Omar", 5, 8.4, 750, 760, "upscale", "Calmer side, around ten minutes' walk"),
+		niyvaru("Anjum Hotel Makkah", "Jabal Omar", 5, 8.4, 680, 780, "upscale", "West side, around nine minutes' walk"),
+		niyvaru("DoubleTree by Hilton Jabal Omar", "Jabal Omar", 5, 8.3, 840, 720, "upscale", "Jabal Omar, a longer flat walk"),
+	},
+	"MED": {
+		niyvaru("Dar Al-Taqwa", "Markaziyah North", 5, 9.2, 190, 1250, "luxury", "Across from the north gates of the mosque"),
+		niyvaru("Dar Al Iman InterContinental", "Markaziyah North", 5, 9.1, 240, 1100, "luxury", "A few steps from the north-west gates"),
+		niyvaru("Anwar Al Madinah Mövenpick", "Markaziyah North", 5, 8.8, 320, 900, "upscale", "Shopping arcade below, gates across the street"),
+		niyvaru("Madinah Hilton", "Markaziyah North", 5, 8.7, 330, 850, "upscale", "North side, close to the gates"),
+		niyvaru("Maden Hotel Madinah", "Markaziyah North", 5, 8.8, 440, 900, "upscale", "Quieter north side, six minutes' walk"),
+		niyvaru("Dar Al Hijra InterContinental", "Markaziyah North", 5, 8.6, 530, 820, "upscale", "North side, seven minutes' walk"),
+		niyvaru("Shaza Regency Plaza", "Markaziyah North", 5, 8.5, 550, 760, "upscale", "North side, seven minutes' walk"),
+		niyvaru("Makarem Haram View Suites", "Markaziyah North", 5, 8.6, 220, 680, "upscale", "Suites three minutes from the gates"),
+		niyvaru("Elaf Al Taqwa", "Markaziyah South", 5, 8.4, 520, 600, "upscale", "South-west side, seven minutes' walk"),
+		niyvaru("Pullman Zamzam Madinah", "Markaziyah South", 4, 8.5, 420, 700, "upscale", "South side, six minutes' walk"),
+		niyvaru("Sofitel Shahd Al Madinah", "Markaziyah North", 4, 8.5, 330, 760, "upscale", "North side, five minutes' walk"),
+		niyvaru("Diyar Ajwa, Tapestry Collection by Hilton", "Markaziyah North", 4, 8.3, 330, 520, "upscale", "North-west side, five minutes' walk"),
+		niyvaru("Leader Al Muna Kareem", "Markaziyah North", 4, 8.2, 430, 480, "upscale", "North-east side, six minutes' walk"),
+	},
+}
+
+func init() {
+	for city, list := range niyvaruHotels {
+		saudiHotels[city] = append(saudiHotels[city], list...)
+	}
+}
+
 var saudiHotels = map[string][]saudiHotel{
 	"MAK": {
 		{"Bab Al-Saa Royal Tower", "Clock Tower", 5, 9.3, 60, 1750, "Kaaba-view rooms on high floors"},
@@ -406,7 +463,7 @@ func (s *Suppliers) searchSaudiStays(q ports.StayQuery, now time.Time, nights in
 			continue
 		}
 		hh := hash(h.name, q.CheckIn.String(), q.CheckOut.String())
-		if hh%8 == 0 || (domain.IslamicPeriod(q.CheckIn) == "ramadan_last_ten" && hh%3 == 0) {
+		if !AlwaysAvailable && (hh%8 == 0 || (domain.IslamicPeriod(q.CheckIn) == "ramadan_last_ten" && hh%3 == 0)) {
 			continue // fully booked
 		}
 		nightly := h.nightlySAR * saudiHotelSeason(city, q.CheckIn) / 1000 * jitter(hh>>8, 8) / 1000
@@ -431,13 +488,25 @@ func (s *Suppliers) umrahBundles(q ports.StayQuery, now time.Time, nights, guest
 			continue
 		}
 		hh := hash("UMR", mk.name, q.CheckIn.String(), q.CheckOut.String())
-		if hh%8 == 0 {
+		if !AlwaysAvailable && hh%8 == 0 {
 			continue
 		}
-		// The Madinah partner: same stars, picked by hash.
+		// The Madinah partner: a Niyvaru partner of the same class for a
+		// partner hotel, otherwise an invented hotel of the same stars;
+		// picked by hash.
 		var same []saudiHotel
 		for _, md := range saudiHotels["MED"] {
-			if md.stars == mk.stars && (q.MinRating == 0 || md.rating >= q.MinRating) {
+			mkClass, mdClass := partnerClass[mk.name], partnerClass[md.name]
+			match := md.stars == mk.stars && mdClass == ""
+			if mkClass != "" {
+				match = mdClass == mkClass
+			}
+			// A hotel at the Haram's door pairs with one in walking
+			// distance of Masjid an-Nabawi, as a real package would.
+			if mk.distM <= 700 && md.distM > 600 {
+				match = false
+			}
+			if match && (q.MinRating == 0 || md.rating >= q.MinRating) {
 				same = append(same, md)
 			}
 		}

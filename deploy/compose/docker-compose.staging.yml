@@ -26,3 +26,4 @@ services:
       args:
         NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:?set NEXT_PUBLIC_API_URL in .env.staging}"
         NEXT_PUBLIC_MARKET: "${MARKET:-saudi}"
+        NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY: "${NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY:-}"

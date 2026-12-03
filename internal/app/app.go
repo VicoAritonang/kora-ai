@@ -275,6 +275,7 @@ func (a *App) BuildPipeline(queue pipeline.JobQueue) {
 		Packages: &packages.Service{DB: a.DB, Flights: a.Flights, Stays: a.Stays, Norms: a.Norms, FX: a.FX, Limiter: a.Limiter,
 			Clock: a.Clock, Policy: a.Policy(), FXMaxAgeDays: cfg.Policy.FXMaxAgeDays},
 		Account: &account.Service{DB: a.DB, Memory: a.Memory, MemoryOn: cfg.Memory.Enabled},
+		Decider: a.Decider,
 	}
 	if cfg.Market.ID == reference.MarketSaudi {
 		a.API.Explore = a.Explorer()

@@ -5,7 +5,7 @@
 // the real streets and are flagged, so the info card can say so.
 import * as THREE from "three/webgpu";
 import { areaMaterial, buildingMaterial, KINDS, marbleMaterial, PALETTE, roadMaterial, type Kind, type Shared } from "./materials";
-import { drape, ribbonInto, type Terrain } from "./terrain";
+import { drape, ribbonInto, type GradeRoad, type Terrain } from "./terrain";
 import type { TerrainInfo } from "./dem";
 
 export type CityGeo = {
@@ -27,20 +27,21 @@ export type BuildingInfo = { kind: Kind; height: number; inferred: boolean; cent
 export type CityModel = {
   group: THREE.Group;
   buildingMesh: THREE.Mesh | null;
-  buildingAt: (faceIndex: number) => number;
+  /** Which building a face belongs to (the lite city passes its tile mesh). */
+  buildingAt: (faceIndex: number, mesh?: THREE.Object3D) => number;
   info: BuildingInfo[];
   poiAnchor: Map<string, THREE.Vector3>;
   mainOutline: [number, number][] | null;
   dispose: () => void;
 };
 
-const ring = (flat: number[]): [number, number][] => {
+export const ring = (flat: number[]): [number, number][] => {
   const out: [number, number][] = [];
   for (let i = 0; i < flat.length; i += 2) out.push([flat[i]! / 10, flat[i + 1]! / 10]);
   return out;
 };
 
-function inside(p: [number, number], r: [number, number][]) {
+export function inside(p: [number, number], r: [number, number][]) {
   let c = false;
   for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
     if (r[i]![1] > p[1] !== r[j]![1] > p[1] && p[0] < ((r[j]![0] - r[i]![0]) * (p[1] - r[i]![1])) / (r[j]![1] - r[i]![1]) + r[i]![0]) c = !c;
@@ -50,7 +51,7 @@ function inside(p: [number, number], r: [number, number][]) {
 
 /** Orients a ring so the wall normal (dz, −dx) of its edges points away from
  * the building: outward for the outline, into the hole for a courtyard. */
-function orient(r: [number, number][], outline: [number, number][], hole: boolean) {
+export function orient(r: [number, number][], outline: [number, number][], hole: boolean) {
   for (let i = 0; i < r.length; i++) {
     const a = r[i]!;
     const b = r[(i + 1) % r.length]!;
@@ -65,7 +66,7 @@ function orient(r: [number, number][], outline: [number, number][], hole: boolea
   return r;
 }
 
-const seedOf = (i: number) => {
+export const seedOf = (i: number) => {
   const s = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
   return s - Math.floor(s);
 };
@@ -75,9 +76,34 @@ export type CitySkip = {
   building?: (index: number) => boolean;
   road?: (pts: [number, number][]) => boolean;
   area?: (pts: [number, number][]) => boolean;
+  /** Free-standing mapped minarets (scene metres). */
+  minaret?: (x: number, z: number) => boolean;
 };
 
-export function buildCity(geo: CityGeo, t: Terrain, u: Shared, skip: CitySkip = {}): CityModel {
+const MAJOR = new Set(["motorway", "trunk", "primary", "secondary", "tertiary"]);
+
+/** The streets the ground is graded to (not tunnels or bridges, which
+ * leave the ground alone). */
+export function gradeRoads(geo: CityGeo, skip: CitySkip = {}): GradeRoad[] {
+  const out: GradeRoad[] = [];
+  for (const r of geo.roads) {
+    if (r.u || r.b || r.t === "footway" || r.t === "steps") continue;
+    const pts = ring(r.p);
+    if (pts.length < 2 || skip.road?.(pts)) continue;
+    out.push({ pts, w: r.w, major: MAJOR.has(r.t) });
+  }
+  return out;
+}
+
+/** Builds the city; `pause` lets the caller yield a frame (and report
+ * progress) between the heavy stages. */
+export async function buildCity(
+  geo: CityGeo,
+  t: Terrain,
+  u: Shared,
+  skip: CitySkip = {},
+  pause: (stage: "roads" | "areas") => Promise<void> = async () => undefined,
+): Promise<CityModel> {
   const group = new THREE.Group();
   const info: BuildingInfo[] = [];
   const poiAnchor = new Map<string, THREE.Vector3>();
@@ -243,7 +269,11 @@ export function buildCity(geo: CityGeo, t: Terrain, u: Shared, skip: CitySkip = 
     list.forEach((d, i) => inst.setMatrixAt(i, m4.makeScale(d.r, d.r * 0.9, d.r).setPosition(d.x, d.y, d.z)));
     group.add(inst);
   }
-  const allMinarets = minarets.concat(geo.minarets.map(([x, z, h]) => ({ x: x! / 10, y: t.surface(x! / 10, z! / 10), z: z! / 10, h: h! / 10 })));
+  const allMinarets = minarets.concat(
+    geo.minarets
+      .filter(([x, z]) => !skip.minaret?.(x! / 10, z! / 10))
+      .map(([x, z, h]) => ({ x: x! / 10, y: t.surface(x! / 10, z! / 10), z: z! / 10, h: h! / 10 })),
+  );
   if (allMinarets.length) {
     const shaft = new THREE.CylinderGeometry(0.8, 1, 1, 10).translate(0, 0.5, 0);
     const gallery = new THREE.CylinderGeometry(1.5, 1.5, 0.05, 10).translate(0, 0.72, 0);
@@ -266,14 +296,17 @@ export function buildCity(geo: CityGeo, t: Terrain, u: Shared, skip: CitySkip = 
   }
 
   // ---- roads
+  await pause("roads");
   const ro = { pos: [] as number[], uv: [] as number[], idx: [] as number[], extra: [] as number[] };
   const walk = new Set(["footway", "steps", "pedestrian"]);
   const major = new Set(["motorway", "trunk", "primary", "secondary", "tertiary"]);
+  const ground = (x: number, z: number) => t.surface(x, z);
   for (const r of geo.roads) {
     if (r.u) continue; // tunnels run under the mountains
     const pts = ring(r.p);
     if (pts.length < 2 || skip.road?.(pts)) continue;
-    ribbonInto(drape(t, pts, 10, r.b ? 2 : 0.45), r.w, ro, [walk.has(r.t) ? 1 : 0, major.has(r.t) ? 1 : 0]);
+    const lift = r.b ? 2 : 0.2;
+    ribbonInto(drape(t, pts, 8, lift), r.w, ro, [walk.has(r.t) ? 1 : 0, major.has(r.t) ? 1 : 0], { ground, lift, caps: true });
   }
   if (ro.idx.length) {
     const g = new THREE.BufferGeometry();
@@ -288,6 +321,7 @@ export function buildCity(geo: CityGeo, t: Terrain, u: Shared, skip: CitySkip = 
   }
 
   // ---- parks, plazas, water
+  await pause("areas");
   for (const kind of ["park", "plaza", "water"] as const) {
     const ap: number[] = [];
     const ai: number[] = [];
@@ -297,23 +331,46 @@ export function buildCity(geo: CityGeo, t: Terrain, u: Shared, skip: CitySkip = 
       const holes = (a.i ?? []).map(ring);
       const faces = THREE.ShapeUtils.triangulateShape(outer.map(([x, z]) => new THREE.Vector2(x, z)), holes.map((h) => h.map(([x, z]) => new THREE.Vector2(x, z))));
       const flat = [...outer, ...holes.flat()];
-      const k0 = ap.length / 3;
-      for (const [x, z] of flat) ap.push(x, t.surface(x, z) + 0.3, z);
-      for (const [i0, i1, i2] of faces) {
-        const p0 = flat[i0!]!;
-        const p1 = flat[i1!]!;
-        const p2 = flat[i2!]!;
+      // Long triangles are split until they follow the ground (a park on a
+      // slope would otherwise cut through the hill).
+      const emit = (p0: [number, number], p1: [number, number], p2: [number, number], depth: number) => {
+        const e01 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+        const e12 = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+        const e20 = Math.hypot(p0[0] - p2[0], p0[1] - p2[1]);
+        const longest = Math.max(e01, e12, e20);
+        if (longest > 24 && depth < 14) {
+          const mid = (a: [number, number], b: [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+          if (longest === e01) {
+            const m = mid(p0, p1);
+            emit(p0, m, p2, depth + 1);
+            emit(m, p1, p2, depth + 1);
+          } else if (longest === e12) {
+            const m = mid(p1, p2);
+            emit(p0, p1, m, depth + 1);
+            emit(p0, m, p2, depth + 1);
+          } else {
+            const m = mid(p2, p0);
+            emit(p0, p1, m, depth + 1);
+            emit(m, p1, p2, depth + 1);
+          }
+          return;
+        }
+        const k = ap.length / 3;
+        for (const [x, z] of [p0, p1, p2]) ap.push(x, t.surface(x, z) + 0.3, z);
         const up = (p1[1] - p0[1]) * (p2[0] - p0[0]) - (p1[0] - p0[0]) * (p2[1] - p0[1]);
-        if (up >= 0) ai.push(k0 + i0!, k0 + i1!, k0 + i2!);
-        else ai.push(k0 + i0!, k0 + i2!, k0 + i1!);
-      }
+        if (up >= 0) ai.push(k, k + 1, k + 2);
+        else ai.push(k, k + 2, k + 1);
+      };
+      for (const [i0, i1, i2] of faces) emit(flat[i0!]!, flat[i1!]!, flat[i2!]!, 0);
     }
     if (!ai.length) continue;
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(ap, 3));
     g.setIndex(ai);
-    g.computeVertexNormals();
-    group.add(new THREE.Mesh(g, areaMaterial(u, kind)));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(new Float32Array(ap.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    const mesh = new THREE.Mesh(g, areaMaterial(u, kind));
+    mesh.name = "areas";
+    group.add(mesh);
   }
 
   // ---- where each place sits (on its building when it has one)

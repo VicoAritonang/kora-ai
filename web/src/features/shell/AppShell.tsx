@@ -1,7 +1,8 @@
 "use client";
-// App frame: a top bar that floats over each page's scenic hero and turns to
-// paper glass on scroll, the footer, and — outside a conversation — the
-// launcher orb. Inside /c/[id] the workspace mounts its own connected orb.
+// App frame: a top bar that floats over each page's Kiswa hero and turns to
+// marble glass on scroll, a full-screen menu on phones, the footer, and —
+// outside a conversation — Rihla's launcher. Inside /c/[id] the workspace
+// mounts its own connected dock.
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from "motion/react";
 import Link from "next/link";
@@ -13,26 +14,48 @@ import { Orb } from "@/features/orb/Orb";
 import { OrbDock } from "@/features/orb/OrbDock";
 import { LauncherChat } from "@/features/orb/LauncherChat";
 import { useOrb } from "@/features/orb/store";
+import { Arrow } from "@/components/ui";
 import { LanguageSwitch } from "./LanguageSwitch";
-import { AGENT, isSaudi } from "@/lib/market";
+import { BRAND, isSaudi } from "@/lib/market";
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const t = useT();
   const path = usePathname();
   const inConversation = path.startsWith("/c/");
   // The 3D explorer is full screen and brings its own companion.
-  const immersive = path.startsWith("/explore");
+  const immersive = path.startsWith("/explore") || path.startsWith("/c/");
   const solid = path.startsWith("/account") || path.startsWith("/auth");
   return (
     <>
-      <TopBar solid={solid} />
-      <main className="min-h-screen">{children}</main>
-      {!inConversation && !immersive && <Footer />}
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[80] focus:rounded-full focus:bg-ink focus:px-4 focus:py-2 focus:text-paper">
+        {t.lux.skip}
+      </a>
+      <TopBar solid={solid} immersive={immersive} />
+      <main id="main" className="min-h-screen">
+        {children}
+      </main>
+      {!inConversation && !immersive && <Footer cta={path !== "/"} />}
       {!inConversation && !immersive && <OrbDock mode="idle" panel={<LauncherChat />} />}
     </>
   );
 }
 
-function TopBar({ solid }: { solid: boolean }) {
+/** The Niyvaru wordmark: spaced Bodoni capitals. */
+export function Wordmark({ className = "" }: { className?: string }) {
+  return <span className={`font-display text-[19px] font-medium uppercase tracking-[.34em] [font-variation-settings:'opsz'_28] ${className}`}>{BRAND}</span>;
+}
+
+function useLinks() {
+  const t = useT();
+  return [
+    ...(isSaudi ? [{ href: "/explore", label: t.nav.explore }, { href: "/guide", label: t.nav.guide }] : []),
+    { href: "/journeys", label: t.nav.journeys },
+    { href: "/tickets", label: t.nav.tickets },
+    { href: "/trips", label: t.nav.trips },
+  ];
+}
+
+function TopBar({ solid, immersive }: { solid: boolean; immersive: boolean }) {
   const t = useT();
   const path = usePathname();
   const me = useQuery({ queryKey: ["me"], queryFn: bootstrap, staleTime: 60_000 }).data;
@@ -40,129 +63,165 @@ function TopBar({ solid }: { solid: boolean }) {
   const { scrollY } = useScroll();
   const [scrolled, setScrolled] = useState(false);
   const [menu, setMenu] = useState(false);
-  useMotionValueEvent(scrollY, "change", (y) => setScrolled(y > 40));
+  useMotionValueEvent(scrollY, "change", (y) => setScrolled(y > 48));
   useEffect(() => setMenu(false), [path]);
-  const light = solid || scrolled || menu;
-  const links = [
-    ...(isSaudi ? [{ href: "/explore", label: t.nav.explore }, { href: "/guide", label: t.nav.guide }] : []),
-    { href: "/journeys", label: t.nav.journeys },
-    { href: "/tickets", label: t.nav.tickets },
-    { href: "/trips", label: t.nav.trips },
-  ];
+  useEffect(() => {
+    if (!menu) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
+  const light = (solid || scrolled) && !immersive && !menu;
+  const links = useLinks();
   const active = (href: string) => path === href || path.startsWith(`${href}/`) || (href === "/trips" && path.startsWith("/c/"));
+  const accountLabel = me?.is_guest === false ? (me.display_name ?? me.email ?? t.nav.account) : t.nav.account;
 
   return (
-    <header className={`fixed inset-x-0 top-0 z-40 transition-colors duration-500 ${light ? "glass border-b border-line/70 text-ink" : "text-white"}`}>
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 md:px-8">
-        <Link href="/" className="flex items-center gap-2.5" aria-label={AGENT}>
-          <Orb size={30} />
-          <span className="font-display text-2xl font-semibold tracking-tight">{AGENT}</span>
-        </Link>
-        <nav className="ml-6 hidden items-center gap-1 md:flex">
-          {links.map((l) => (
-            <Link key={l.href} href={l.href} className={`relative rounded-full px-4 py-2 text-sm font-semibold transition ${light ? "hover:bg-ink/5" : "hover:bg-white/10"}`}>
-              {active(l.href) && <motion.span layoutId="nav-pill" className={`absolute inset-0 rounded-full ${light ? "bg-ink/[.07]" : "bg-white/15"}`} />}
-              <span className="relative">{l.label}</span>
-            </Link>
-          ))}
-        </nav>
-        <div className="ml-auto flex items-center gap-2">
-          {meta.data?.sandbox && (
-            <span title={t.sandboxBanner} className={`hidden rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider lg:inline ${light ? "bg-est-soft text-est" : "bg-white/15 text-white"}`}>
-              {t.nav.sandbox}
-            </span>
-          )}
-          {me && (
-            <span className={`hidden text-xs lg:inline ${light ? "text-muted" : "text-white/75"}`}>{t.quota(me.quota.runs_remaining)}</span>
-          )}
-          <span className="hidden sm:block">
-            <LanguageSwitch light={light} />
-          </span>
-          <Link href="/account" className={`hidden rounded-full px-3 py-2 text-sm font-semibold md:inline ${light ? "hover:bg-ink/5" : "hover:bg-white/10"}`}>
-            {me?.is_guest === false ? (me.display_name ?? me.email ?? t.nav.account) : t.nav.account}
+    <>
+      <header
+        className={`fixed inset-x-0 top-0 z-40 transition-[background-color,border-color,color] duration-500 ${light ? "glass border-b border-line text-ink" : immersive ? "border-b border-white/10 bg-night/70 text-white backdrop-blur-xl" : "border-b border-transparent text-white"}`}
+      >
+        <div className="mx-auto flex h-[68px] max-w-[88rem] items-center gap-6 px-5 md:px-10">
+          <Link href="/" className="flex items-center gap-3" aria-label={BRAND}>
+            <Wordmark />
           </Link>
-          <button
-            onClick={() => (path.startsWith("/explore") ? document.getElementById("xplore-ask")?.focus() : useOrb.getState().setOpen(true))}
-            className="hidden items-center gap-2 rounded-full bg-brand py-1.5 pl-1.5 pr-4 text-sm font-semibold text-white shadow-[0_8px_20px_-8px_var(--color-brand)] transition hover:bg-brand-deep sm:inline-flex"
-          >
-            <Orb size={24} />
-            {t.nav.ask}
-          </button>
-          <button onClick={() => setMenu((m) => !m)} className="grid h-10 w-10 place-items-center rounded-full md:hidden" aria-label={t.nav.menu} aria-expanded={menu}>
-            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden>
-              <motion.path d="M3 6h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" animate={menu ? { d: "M4 4l12 12" } : { d: "M3 6h14" }} />
-              <motion.path d="M3 14h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" animate={menu ? { d: "M4 16L16 4" } : { d: "M3 14h14" }} />
-            </svg>
-          </button>
+          <nav className="ml-6 hidden items-center gap-7 lg:flex" aria-label="Primary">
+            {links.map((l) => (
+              <Link key={l.href} href={l.href} aria-current={active(l.href) ? "page" : undefined} className={`group relative py-2 text-[13.5px] font-medium transition ${active(l.href) ? "" : light ? "text-ink/70 hover:text-ink" : "text-white/75 hover:text-white"}`}>
+                <span className="link-line pb-0.5">{l.label}</span>
+                {active(l.href) && <motion.span layoutId="nav-mark" className={`absolute -bottom-0.5 left-1/2 h-1 w-1 -translate-x-1/2 rotate-45 ${light ? "bg-brass" : "bg-gold"}`} />}
+              </Link>
+            ))}
+          </nav>
+          <div className="ml-auto flex items-center gap-3 md:gap-5">
+            {meta.data?.sandbox && (
+              <span title={t.sandboxBanner} className={`eyebrow hidden !text-[10px] xl:inline ${light ? "text-brass" : "text-gold/90"}`}>
+                {t.nav.sandbox}
+              </span>
+            )}
+            <span className="hidden md:block">
+              <LanguageSwitch light={light} />
+            </span>
+            <Link href="/account" className={`hidden max-w-[160px] truncate text-[13.5px] font-medium md:inline ${light ? "text-ink/70 hover:text-ink" : "text-white/75 hover:text-white"}`}>
+              {accountLabel}
+            </Link>
+            <button
+              onClick={() => (path.startsWith("/explore") ? document.getElementById("xplore-ask")?.focus() : useOrb.getState().setOpen(true))}
+              className={`hidden h-10 items-center gap-2.5 rounded-full pl-1.5 pr-4 text-[13.5px] font-medium transition sm:inline-flex ${light ? "bg-ink text-paper hover:bg-brand-deep" : "border border-white/25 bg-white/[.06] text-white backdrop-blur hover:border-white/60"}`}
+            >
+              <Orb size={28} />
+              {t.nav.ask}
+            </button>
+            <button onClick={() => setMenu((m) => !m)} className="relative z-[46] grid h-10 w-10 place-items-center rounded-full lg:hidden" aria-label={t.nav.menu} aria-expanded={menu} aria-controls="mobile-menu">
+              <svg width="22" height="12" viewBox="0 0 22 12" aria-hidden>
+                <motion.path d="M1 2h20" stroke="currentColor" strokeWidth="1.3" animate={menu ? { d: "M3 1l16 10" } : { d: "M1 2h20" }} />
+                <motion.path d="M1 10h20" stroke="currentColor" strokeWidth="1.3" animate={menu ? { d: "M3 11L19 1" } : { d: "M1 10h20" }} />
+              </svg>
+            </button>
+          </div>
         </div>
-      </div>
+      </header>
       <AnimatePresence>
         {menu && (
-          <motion.nav
-            className="overflow-hidden border-t border-line/60 md:hidden"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
+          <motion.div
+            id="mobile-menu"
+            className="fixed inset-0 z-[39] flex flex-col bg-night px-6 pb-8 pt-24 text-white lg:hidden"
+            initial={{ clipPath: "inset(0 0 100% 0)" }}
+            animate={{ clipPath: "inset(0 0 0% 0)" }}
+            exit={{ clipPath: "inset(0 0 100% 0)" }}
+            transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
           >
-            <div className="flex flex-col gap-1 px-4 py-4">
-              {[...links, { href: "/account", label: t.nav.account }].map((l, i) => (
-                <motion.div key={l.href} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05 }}>
-                  <Link href={l.href} className="block rounded-2xl px-4 py-3 font-display text-2xl font-semibold hover:bg-ink/5">
+            <nav className="flex flex-col" aria-label="Mobile">
+              {[...links, { href: "/account", label: accountLabel }].map((l, i) => (
+                <motion.div key={l.href} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 + i * 0.05, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}>
+                  <Link href={l.href} className="flex items-baseline justify-between border-b border-white/10 py-4 font-display text-[34px] leading-none">
                     {l.label}
+                    <span className="font-mono text-[11px] text-white/35">{String(i + 1).padStart(2, "0")}</span>
                   </Link>
                 </motion.div>
               ))}
-              <div className="flex items-center justify-between px-4 pt-3">
-                <span className="text-xs font-semibold text-muted">{t.lang.label}</span>
-                <LanguageSwitch light id="lang-mobile" />
+            </nav>
+            <div className="mt-auto space-y-5">
+              <button onClick={() => { setMenu(false); useOrb.getState().setOpen(true); }} className="flex h-14 w-full items-center justify-center gap-3 rounded-full bg-paper text-[15px] font-medium text-ink">
+                <Orb size={32} />
+                {t.nav.ask}
+              </button>
+              <div className="flex items-center justify-between">
+                <LanguageSwitch light={false} id="lang-mobile" />
+                {me && <p className="font-mono text-[11px] text-white/45">{t.quota(me.quota.runs_remaining)}</p>}
               </div>
-              {me && <p className="px-4 pt-2 text-xs text-muted">{t.quota(me.quota.runs_remaining)}</p>}
             </div>
-          </motion.nav>
+          </motion.div>
         )}
       </AnimatePresence>
-    </header>
+    </>
   );
 }
 
-function Footer() {
+/** `cta`: the closing ask, left out where the page already ends with one (home). */
+function Footer({ cta }: { cta: boolean }) {
   const t = useT();
+  const links = useLinks();
   return (
-    <footer className="bg-night text-white/70">
-      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-12 md:flex-row md:items-end md:justify-between md:px-8">
-        <div>
-          <div className="flex items-center gap-2.5 text-white">
-            <Orb size={32} />
-            <span className="font-display text-2xl font-semibold">{AGENT}</span>
+    <footer className="relative overflow-hidden bg-night text-white/70">
+      <div className={`mx-auto max-w-[88rem] px-5 md:px-10 ${cta ? "pt-24" : "pt-10"}`}>
+        {cta && (
+        <div className="flex flex-col justify-between gap-10 border-b border-white/10 pb-16 md:flex-row md:items-end">
+          <div className="max-w-xl">
+            <p className="eyebrow text-gold">{t.lux.footerCtaKicker}</p>
+            <p className="mt-5 font-display text-[clamp(2.2rem,4.5vw,3.75rem)] leading-[1.02] tracking-[-0.03em] text-white">{t.lux.footerCta}</p>
           </div>
-          <p className="mt-3 max-w-md text-sm">{t.landing.footer}</p>
+          <button onClick={() => useOrb.getState().setOpen(true)} className="group inline-flex h-14 items-center gap-3 self-start rounded-full bg-paper pl-2 pr-6 text-[15px] font-medium text-ink transition hover:bg-white md:self-auto">
+            <Orb size={40} />
+            {t.nav.ask}
+            <Arrow />
+          </button>
         </div>
-        <nav className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold">
-          {isSaudi && (
-            <Link href="/explore" className="hover:text-white">
-              {t.nav.explore}
-            </Link>
-          )}
-          {isSaudi && (
-            <Link href="/guide" className="hover:text-white">
-              {t.nav.guide}
-            </Link>
-          )}
-          <Link href="/journeys" className="hover:text-white">
-            {t.nav.journeys}
-          </Link>
-          <Link href="/tickets" className="hover:text-white">
-            {t.nav.tickets}
-          </Link>
-          <Link href="/trips" className="hover:text-white">
-            {t.nav.trips}
-          </Link>
-          <Link href="/account" className="hover:text-white">
-            {t.nav.account}
-          </Link>
-        </nav>
+        )}
+        <div className="grid gap-10 py-14 sm:grid-cols-2 md:grid-cols-[1.4fr_1fr_1fr]">
+          <div>
+            <p className="max-w-sm text-sm leading-relaxed">{t.lux.footerTag}</p>
+            <div className="mt-6">
+              <LanguageSwitch light={false} id="lang-footer" />
+            </div>
+          </div>
+          <FooterCol title={t.lux.footerDiscover} items={links.filter((l) => l.href !== "/trips")} />
+          <FooterCol title={t.lux.footerYou} items={[{ href: "/trips", label: t.nav.trips }, { href: "/account", label: t.nav.account }]} />
+        </div>
       </div>
-      <p className="border-t border-white/10 px-4 py-4 text-center text-[11px] text-white/45 md:px-8">{t.disclaimer}</p>
+      <div className="pointer-events-none select-none px-3 md:px-6" aria-hidden>
+        <p className="text-center font-display text-[18.5vw] font-medium uppercase leading-[.78] tracking-[.06em] text-white/[.045] [font-variation-settings:'opsz'_96]">{BRAND}</p>
+      </div>
+      <div className="relative border-t border-white/10">
+        <div className="mx-auto flex max-w-[88rem] flex-col gap-2 px-5 py-6 text-[11px] leading-relaxed text-white/40 md:flex-row md:justify-between md:px-10">
+          <p className="max-w-3xl">{t.disclaimer}</p>
+          <p className="shrink-0">
+            © {new Date().getFullYear()} {BRAND} · {t.lux.osm}
+          </p>
+        </div>
+      </div>
     </footer>
+  );
+}
+
+function FooterCol({ title, items }: { title: string; items: { href: string; label: string }[] }) {
+  return (
+    <div>
+      <p className="eyebrow text-white/40">{title}</p>
+      <ul className="mt-5 space-y-3">
+        {items.map((l) => (
+          <li key={l.href}>
+            <Link href={l.href} className="link-line text-[15px] text-white/80 transition hover:text-white">
+              {l.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

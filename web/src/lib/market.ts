@@ -9,7 +9,8 @@ export type Market = "saudi" | "japan";
 export const MARKET: Market = process.env.NEXT_PUBLIC_MARKET === "japan" ? "japan" : "saudi";
 export const isSaudi = MARKET === "saudi";
 
-/** Brand and agent name. */
+/** Product brand (wordmark, titles, footer) and the AI companion's name. */
+export const BRAND = isSaudi ? "Niyvaru" : "Kora";
 export const AGENT = isSaudi ? "Rihla" : "Kora";
 
 /** Destination codes with their display and native names. */
@@ -45,8 +46,8 @@ export const scenes: {
       ],
       board: "desert",
       final: "madinah",
-      journeys: "desert",
-      tickets: "jeddah",
+      journeys: "madinah",
+      tickets: "makkah",
       trips: "makkah",
       empty: "desert",
       fallback: "desert",

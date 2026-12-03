@@ -359,7 +359,7 @@ func (r *Runner) wsFinalPackages(ctx context.Context, st *runState) {
 	// Flights/stays panels mark which tier uses which candidate.
 	if st.rc != nil {
 		st.rc.Lock()
-		f, s := flightCards(st.rc.Flights), stayCards(st.rc.Stays)
+		f, s := flightCards(st.rc.Flights), stayCards(st.rc.Stays, st.packages...)
 		st.rc.Unlock()
 		markUsed(f, s, st.packages)
 		if len(f) > 0 {
@@ -547,7 +547,16 @@ func flightCards(m map[uuid.UUID]domain.FlightOffer) []FlightCard {
 	return out
 }
 
-func stayCards(m map[uuid.UUID]domain.StayOffer) []StayCard {
+// stayCards lists up to 12 candidates spread across the price range (not
+// only the cheapest: a premium traveller sees the hotels at the door too),
+// always keeping the ones the given packages use.
+func stayCards(m map[uuid.UUID]domain.StayOffer, used ...domain.Package) []StayCard {
+	keep := map[string]bool{}
+	for _, p := range used {
+		if p.StayOfferID != nil {
+			keep[p.StayOfferID.String()] = true
+		}
+	}
 	var out []StayCard
 	for _, o := range m {
 		n := int64(max(1, o.Nights()))
@@ -558,10 +567,29 @@ func stayCards(m map[uuid.UUID]domain.StayOffer) []StayCard {
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].TotalIDR < out[j].TotalIDR })
-	if len(out) > 12 {
-		out = out[:12]
+	const n = 12
+	if len(out) <= n {
+		return out
 	}
-	return out
+	pick := map[int]bool{}
+	for i, c := range out {
+		if keep[c.ID] {
+			pick[i] = true
+		}
+	}
+	for k := 0; len(pick) < n && k < n; k++ {
+		pick[k*(len(out)-1)/(n-1)] = true
+	}
+	for i := 0; len(pick) < n && i < len(out); i++ {
+		pick[i] = true
+	}
+	sel := make([]StayCard, 0, n)
+	for i, c := range out {
+		if pick[i] {
+			sel = append(sel, c)
+		}
+	}
+	return sel
 }
 
 func cleanName(s string) string {
@@ -571,8 +599,10 @@ func cleanName(s string) string {
 		}
 		return r
 	}, s)
-	if len([]rune(s)) > 60 {
-		s = string([]rune(s)[:60]) + "…"
+	// Umrah bundles name both hotels ("Makkah: … (5 nights) + Madinah: …"):
+	// the web splits them, so the whole name has to arrive.
+	if len([]rune(s)) > 160 {
+		s = string([]rune(s)[:160]) + "…"
 	}
 	return s
 }

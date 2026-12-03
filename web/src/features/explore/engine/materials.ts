@@ -4,7 +4,7 @@
 import * as THREE from "three/webgpu";
 import {
   abs, atan, cameraPosition, distance, float, floor, fract, hash, int, max, mix, mx_noise_float, normalize, normalView, normalWorld, positionLocal,
-  positionWorld, pow, sin, smoothstep, step, uniform, uniformArray, uv, vec2, vec3, vertexColor, attribute, dot, clamp,
+  positionWorld, pow, sin, smoothstep, step, uniform, uniformArray, uv, vec2, vec3, vertexColor, attribute, dot, clamp, varying,
 } from "three/tsl";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -18,6 +18,8 @@ export type Shared = {
   radiusOn: U<number>;
   ringW: U<number>;
   ringColor: U<THREE.Color>;
+  /** Lite drawing: the time of day as one colour over the baked shading. */
+  tint: U<THREE.Color>;
 };
 
 export function sharedUniforms(): Shared {
@@ -28,20 +30,50 @@ export function sharedUniforms(): Shared {
     radius: uniform(0),
     radiusOn: uniform(0),
     ringW: uniform(12),
-    ringColor: uniform(new THREE.Color("#ffd27a")),
+    ringColor: uniform(new THREE.Color("#e9a72c")),
+    tint: uniform(new THREE.Color("#ffffff")),
   };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Node = any;
 
-/** The companion's radius: a glowing ring and a tinted disc, on any surface. */
+/** The companion's radius, projected onto the ground from above: a crisp
+ * ring, a tinted disc with faint quarter rings and a slow sweep, and the
+ * land just outside dimmed so the area reads at a glance. Streets, roofs and
+ * open ground take it fully; walls only a little (it lies on the ground,
+ * it does not climb the buildings). */
 export function decal(u: Shared, col: Node): Node {
-  const d = distance(positionWorld.xz, u.center);
-  const ring = smoothstep(u.radius.sub(u.ringW), u.radius, d).mul(float(1).sub(smoothstep(u.radius, u.radius.add(u.ringW), d)));
-  const inside = float(1).sub(smoothstep(u.radius.sub(u.ringW), u.radius, d));
-  const pulse = sin(d.mul(0.03).sub(u.time.mul(3))).mul(0.5).add(0.5);
-  return mix(col, u.ringColor, u.radiusOn.mul(ring.mul(0.95).add(inside.mul(pulse.mul(0.06).add(0.1)))));
+  const rel = positionWorld.xz.sub(u.center);
+  const d = rel.length();
+  const r = u.radius;
+  const w = u.ringW;
+  const ring = float(1).sub(smoothstep(w.mul(0.35), w, abs(d.sub(r))));
+  const inside = float(1).sub(smoothstep(r.sub(w.mul(0.5)), r, d));
+  const q = max(r.mul(0.25), 1);
+  const tick = float(1)
+    .sub(smoothstep(w.mul(0.12), w.mul(0.4), abs(fract(d.div(q).add(0.5)).sub(0.5)).mul(q)))
+    .mul(inside)
+    .mul(step(q.mul(0.5), d));
+  const ang = atan(rel.y, rel.x).div(Math.PI * 2).add(0.5);
+  const sweep = pow(fract(ang.sub(u.time.mul(0.08))), 8.0);
+  const flat = smoothstep(0.3, 0.8, normalWorld.y);
+  const onSurface = mix(float(0.15), float(1), flat);
+  const amount = clamp(ring.add(inside.mul(sweep.mul(0.22).add(0.24))).add(tick.mul(0.4)), 0, 1);
+  const lit = mix(col, u.ringColor, u.radiusOn.mul(onSurface).mul(amount));
+  const outside = float(1).sub(inside).mul(float(1).sub(smoothstep(r.mul(1.05), r.mul(2.2), d))).mul(flat);
+  return lit.mul(float(1).sub(u.radiusOn.mul(outside).mul(0.3)));
+}
+
+/** Moves a vertex toward the camera along its own view ray: it stays where
+ * it is on screen but wins the depth test against the ground it lies on
+ * (no flicker, even far away). For meshes at the world origin. `k` is
+ * metres per metre of distance. */
+export function towardCamera(k: Node | number, base: Node | number, extra: Node = vec3(0, 0, 0)): Node {
+  const p = positionLocal.add(extra);
+  const toCam = cameraPosition.sub(p);
+  const dist = toCam.length();
+  return p.add(toCam.div(dist).mul(dist.mul(k).add(base)));
 }
 
 export function terrainMaterial(u: Shared) {
@@ -137,20 +169,26 @@ export function buildingMaterial(u: Shared) {
 
 // -------------------------------------------------------------------- roads
 
-/** aRoad: x = 0 asphalt road / 1 paved walkway, y = marking (0 none, 1 dashed centre). */
+/** aRoad: x = 0 asphalt road / 1 paved walkway, y = marking (0 none, 1 main
+ * road with dashed centre and edge lines). Main roads sit in front of side
+ * streets where they overlap (junctions), walkways behind both. */
 export function roadMaterial(u: Shared) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 });
-  m.polygonOffset = true;
-  m.polygonOffsetFactor = -2;
-  m.polygonOffsetUnits = -2;
   const r = attribute("aRoad", "vec2");
+  const layer = float(1).sub(r.x).add(r.y.mul(2)); // walkway 0, street 1, main road 3
+  m.positionNode = towardCamera(float(0.0011).mul(layer.mul(0.4).add(1)), layer.mul(0.06).add(0.12));
   const t = uv();
   const asphalt = vec3(0.3, 0.29, 0.28).mul(float(1).add(mx_noise_float(positionWorld.mul(0.8)).mul(0.08)));
   const paving = vec3(0.84, 0.79, 0.7).mul(float(1).add(mx_noise_float(positionWorld.mul(1.5)).mul(0.05)));
   let col: Node = mix(asphalt, paving, r.x);
+  // Markings fade out with distance (they would only shimmer).
+  const near = float(1).sub(smoothstep(700.0, 1800.0, distance(cameraPosition, positionWorld)));
   const centre = step(abs(t.y.sub(0.5)), 0.035).mul(step(0.5, fract(t.x.div(7.0)))).mul(r.y);
-  const edges = max(step(t.y, 0.04), step(0.96, t.y)).mul(r.y);
-  col = mix(col, vec3(0.94, 0.9, 0.78), max(centre, edges.mul(0.7)));
+  const edges = max(step(t.y, 0.045), step(0.955, t.y)).mul(r.y);
+  // Side streets get a pale kerb, which keeps the network legible from above.
+  const kerb = max(step(t.y, 0.07), step(0.93, t.y)).mul(float(1).sub(r.y)).mul(float(1).sub(r.x));
+  col = mix(col, vec3(0.94, 0.9, 0.78), max(centre, edges.mul(0.7)).mul(near));
+  col = mix(col, vec3(0.7, 0.67, 0.61), kerb.mul(0.8));
   m.colorNode = decal(u, col);
   m.emissiveNode = vec3(1.0, 0.72, 0.42).mul(u.night.mul(0.07)).mul(float(1).sub(r.x.mul(0.5)));
   return m;
@@ -158,9 +196,8 @@ export function roadMaterial(u: Shared) {
 
 export function areaMaterial(u: Shared, kind: "park" | "plaza" | "water") {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: kind === "water" ? 0.2 : 0.9, metalness: kind === "water" ? 0.1 : 0 });
-  m.polygonOffset = true;
-  m.polygonOffsetFactor = -1;
-  m.polygonOffsetUnits = -1;
+  // Above the ground, below the streets.
+  m.positionNode = towardCamera(0.0007, 0.08);
   const p = positionWorld;
   let col: Node;
   if (kind === "park") {
@@ -182,18 +219,37 @@ export function areaMaterial(u: Shared, kind: "park" | "plaza" | "water") {
 
 // ------------------------------------------------------------------- routes
 
-export function routeMaterial(u: Shared, color: string, len: number, dash: number) {
-  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+export type PathStyle = "dots" | "dashes";
+
+/** A route drawn the way maps draw them, on the streets: round dots for
+ * walking, dashes for a car or bus, each with a dark outline so it reads on
+ * pale stone. Its width is constant on screen (set per vertex from the
+ * camera distance) and it is revealed up to `progress`. `xray` is the faint
+ * copy that shows where buildings hide the line. */
+export function pathMaterial(u: Shared, color: string, style: PathStyle, len: number, opts: { minW: number; maxW: number; xray?: boolean }) {
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: !opts.xray, side: THREE.DoubleSide, fog: false });
   const progress = uniform(0);
+  const side = attribute("aSide", "vec3");
+  const dist = cameraPosition.sub(positionLocal).length();
+  const halfW = clamp(dist.mul(0.006), opts.minW, opts.maxW);
+  m.positionNode = towardCamera(0.004, 0.6, side.mul(halfW));
+  const hw = varying(halfW);
   const t = uv();
   const head = progress.mul(len);
-  const edge = smoothstep(0.0, 0.18, t.y).mul(smoothstep(1.0, 0.82, t.y));
-  const flow = step(0.45, fract(t.x.sub(u.time.mul(dash * 0.9)).div(dash)));
-  const glow = smoothstep(head.sub(dash * 1.5), head, t.x);
+  const period = hw.mul(style === "dots" ? 3.0 : 5.5);
+  const flowSpeed = style === "dots" ? 0.35 : 0.6;
+  const along = fract(t.x.div(period).sub(u.time.mul(flowSpeed))).sub(0.5).mul(period);
+  const across = t.y.sub(0.5).mul(hw.mul(2));
+  // Distance to the dot or the dash's capsule, in half-widths.
+  const dx = style === "dots" ? abs(along) : max(abs(along).sub(period.mul(0.22)), 0);
+  const rr = vec2(dx, across).length().div(hw);
+  const shape = float(1).sub(smoothstep(0.86, 0.98, rr));
+  const fill = float(1).sub(smoothstep(0.56, 0.66, rr));
   const c = new THREE.Color(color);
-  const base = vec3(c.r, c.g, c.b);
-  m.colorNode = mix(base.mul(0.8), vec3(1, 1, 1), flow.mul(0.5)).add(glow.mul(0.4));
-  m.opacityNode = edge.mul(0.95).mul(step(t.x, head));
+  const ink = vec3(0.07, 0.06, 0.05);
+  const tip = smoothstep(head.sub(hw.mul(6)), head, t.x);
+  m.colorNode = mix(ink, vec3(c.r, c.g, c.b).add(tip.mul(0.25)), fill);
+  m.opacityNode = shape.mul(step(t.x, head)).mul(opts.xray ? 0.3 : 1);
   return { material: m, progress };
 }
 
@@ -236,3 +292,56 @@ export function marbleMaterial(u: Shared, tint = "#f4f1e8") {
   return m;
 }
 
+
+// ------------------------------------------------------------------- lite
+// The lite city is unlit: light is baked into vertex colours (a fixed,
+// map-like sun) and the time of day is one tint. No noise, no PBR, no
+// per-pixel lighting: a few multiplies per pixel.
+
+/** Unlit buildings: baked colour, cheap window bands on tall buildings
+ * (aWin: x = glass share, 0 on roofs and low buildings), lit at night. */
+export function buildingLiteMaterial(u: Shared) {
+  // Baked colours are final: tone mapping would only wash them out.
+  const m = new THREE.MeshBasicNodeMaterial({ toneMapped: false });
+  const win = attribute("aWin", "float");
+  const t = uv(); // walls: y = metres above the building's ground
+  const band = step(0.3, fract(t.y.div(3.4))).mul(step(fract(t.y.div(3.4)), 0.82));
+  const near = float(1).sub(smoothstep(600.0, 1800.0, distance(cameraPosition, positionWorld)));
+  const w = band.mul(step(0.01, win)).mul(near);
+  const base = vertexColor();
+  const lit = mix(base, vec3(0.16, 0.2, 0.24), w.mul(win).mul(0.75));
+  const glow = vec3(1.0, 0.78, 0.45).mul(w.mul(u.night).mul(0.75));
+  m.colorNode = decal(u, lit.mul(u.tint)).add(glow);
+  return m;
+}
+
+/** Unlit ground, roads or areas: a vertex or flat colour under the tint. */
+export function flatLiteMaterial(u: Shared, opts: { color?: string; push?: [number, number] } = {}) {
+  const m = new THREE.MeshBasicNodeMaterial({ toneMapped: false });
+  const c = opts.color ? new THREE.Color(opts.color) : null;
+  const base: Node = c ? vec3(c.r, c.g, c.b) : vertexColor();
+  m.colorNode = decal(u, base.mul(u.tint));
+  if (opts.push) m.positionNode = towardCamera(opts.push[0], opts.push[1]);
+  return m;
+}
+
+/** Unlit streets: flat asphalt or paving, dashed centre on main roads. */
+export function roadLiteMaterial(u: Shared) {
+  const m = new THREE.MeshBasicNodeMaterial({ toneMapped: false });
+  const r = attribute("aRoad", "vec2");
+  const layer = float(1).sub(r.x).add(r.y.mul(2));
+  m.positionNode = towardCamera(float(0.0011).mul(layer.mul(0.4).add(1)), layer.mul(0.06).add(0.12));
+  const t = uv();
+  let col: Node = mix(vec3(0.36, 0.35, 0.34), vec3(0.8, 0.76, 0.68), r.x);
+  const centre = step(abs(t.y.sub(0.5)), 0.04).mul(step(0.5, fract(t.x.div(8.0)))).mul(r.y);
+  col = mix(col, vec3(0.92, 0.88, 0.76), centre);
+  m.colorNode = decal(u, col.mul(u.tint)).add(vec3(1.0, 0.72, 0.42).mul(u.night.mul(0.06)));
+  return m;
+}
+
+/** Domes and minarets in lite: Lambert (one light), no veins. */
+export function domeLiteMaterial(u: Shared, tint = "#f4f1e8") {
+  const m = new THREE.MeshLambertNodeMaterial({ color: tint });
+  m.emissiveNode = vec3(1.0, 0.95, 0.85).mul(u.night.mul(0.35));
+  return m;
+}

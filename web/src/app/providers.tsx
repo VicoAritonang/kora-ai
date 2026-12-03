@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { api, API_URL, bootstrap } from "@/lib/api/client";
 import { I18nProvider, useLocale, useT, type Locale } from "@/i18n";
 import { Orb } from "@/features/orb/Orb";
-import { AGENT } from "@/lib/market";
+import { BRAND } from "@/lib/market";
 import { setDisplay } from "@/lib/format";
 
 function Session({ children }: { children: ReactNode }) {
@@ -18,9 +18,9 @@ function Session({ children }: { children: ReactNode }) {
   if (me.isPending) {
     return (
       <div className="grid min-h-screen place-items-center bg-night">
-        <motion.div className="flex flex-col items-center gap-4" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }}>
-          <Orb mode="thinking" size={72} />
-          <span className="font-display text-2xl font-semibold text-white">{AGENT}</span>
+        <motion.div className="flex flex-col items-center gap-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8 }}>
+          <Orb mode="thinking" size={56} />
+          <span className="font-display text-[19px] font-medium uppercase tracking-[.34em] text-white">{BRAND}</span>
         </motion.div>
       </div>
     );
@@ -28,11 +28,11 @@ function Session({ children }: { children: ReactNode }) {
   if (me.isError) {
     return (
       <div className="grid min-h-screen place-items-center bg-night p-6 text-center text-white">
-        <div className="flex flex-col items-center">
-          <Orb size={64} />
-          <p className="mt-5 font-display text-2xl font-semibold">{t.server.unreachable}</p>
-          <p className="mt-2 text-sm text-white/60">{t.server.check(API_URL)}</p>
-          <button onClick={() => me.refetch()} className="mt-6 rounded-full bg-brand px-5 py-2 text-sm font-semibold">
+        <div className="flex max-w-md flex-col items-center">
+          <Orb size={56} />
+          <p className="mt-8 font-display text-3xl tracking-[-0.02em]">{t.server.unreachable}</p>
+          <p className="mt-3 text-sm leading-relaxed text-white/55">{t.server.check(API_URL)}</p>
+          <button onClick={() => me.refetch()} className="mt-8 h-11 rounded-full bg-paper px-6 text-sm font-medium text-ink transition hover:bg-white">
             {t.retry}
           </button>
         </div>
